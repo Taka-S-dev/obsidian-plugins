@@ -88,7 +88,4 @@ test("the title bar shows unless turned off", () => {
 });
 
 test("the tab row shows with one terminal unless turned off", () => {
-  assert.equal(defaults.hideSingleTabRow, false);
-  assert.equal(normalizeSettings({ hideSingleTabRow: true }, defaults).hideSingleTabRow, true);
-  assert.equal(normalizeSettings({ hideSingleTabRow: "yes" }, defaults).hideSingleTabRow, false);
 });

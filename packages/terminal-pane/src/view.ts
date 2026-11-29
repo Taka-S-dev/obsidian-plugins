@@ -1,17 +1,16 @@
 // The terminal pane: a row of tabs, one TerminalSession per tab.
-import { ItemView, Menu, Scope, setIcon, setTooltip, TFile, type TAbstractFile, type ViewStateResult, type WorkspaceLeaf } from "obsidian";
+import { ItemView, Menu, Scope, setIcon, setTooltip, TFile, type TAbstractFile, type ViewStateResult, type WorkspaceLeaf, type WorkspaceSplit } from "obsidian";
 import { type BrokenLinks, brokenLinksTo, totalBroken } from "./broken-links.ts";
 import { type Change, ChangeList } from "./changes.ts";
-import { tabHeaderEl } from "./obsidian-internals.ts";
+import { tabHeaderEl, refreshHeader } from "./obsidian-internals.ts";
 import { askText } from "./paste-confirm.ts";
 import { type SessionContext, TerminalSession } from "./session.ts";
-import { dropsBefore, moveBefore } from "./tab-order.ts";
 import { searchColorsFor } from "./theme.ts";
+import { TaskbarBadge } from "./taskbar.ts";
+import { flashTaskbar, stopFlashing } from "./taskbar-attention.ts";
 
 export const VIEW_TYPE = "terminal-pane";
-
-/** The drag data type of a tab being moved within the row. */
-const TAB_DRAG_TYPE = "application/x-terminal-pane-tab";
+const transferring = new WeakMap<WorkspaceLeaf, TerminalSession>();
 
 /** A note saved this soon after typing in it is taken to be the editor's own save. */
 const TYPING_GRACE_MS = 5000;
@@ -22,27 +21,6 @@ const CHANGE_ICONS: Record<Change["kind"], string> = {
   renamed: "file-symlink",
   deleted: "file-x",
 };
-
-/** The Obsidian window, through Electron's remote module; undefined where that is unavailable. */
-function obsidianWindow(): { flashFrame(flag: boolean): void } | undefined {
-  try {
-    return (window.require?.("electron") as { remote?: { getCurrentWindow(): { flashFrame(flag: boolean): void } } })
-      ?.remote?.getCurrentWindow();
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * Panes that set the taskbar button flashing and still carry a mark. The button is shared by every
- * pane in the window, so it stops only once none is left.
- */
-const flashingPanes = new Set<object>();
-
-function stopFlashing(pane: object): void {
-  if (!flashingPanes.delete(pane) || flashingPanes.size > 0) return;
-  obsidianWindow()?.flashFrame(false);
-}
 
 /** What the view saves in the workspace layout, so its tabs come back after a restart. */
 interface SavedState {
@@ -61,12 +39,16 @@ function readState(state: unknown): SavedState | null {
 }
 
 export class TerminalView extends ItemView {
+  private readonly taskbarBadge = new TaskbarBadge();
   navigation = false;
   private sessions: TerminalSession[] = [];
   private current: TerminalSession | null = null;
-  private tabsEl: HTMLElement | null = null;
+  /** The row above the terminal: the assistants connected and the notes changed. */
+  private barEl: HTMLElement | null = null;
   private body: HTMLElement | null = null;
   private observer: ResizeObserver | null = null;
+  private layoutWindow: Window | null = null;
+  private statusBar: HTMLElement | null = null;
   private findEl: HTMLElement | null = null;
   private findInput: HTMLInputElement | null = null;
   private findCount: HTMLElement | null = null;
@@ -78,7 +60,7 @@ export class TerminalView extends ItemView {
   /** Set once the first tabs exist, from the saved state or, failing that, the default profile. */
   private populated = false;
   /** The tab being dragged to a new place in the row, while it is. */
-  private dragged: TerminalSession | null = null;
+
 
   constructor(leaf: WorkspaceLeaf, private readonly ctx: SessionContext) {
     super(leaf);
@@ -92,7 +74,7 @@ export class TerminalView extends ItemView {
 
   getViewType(): string { return VIEW_TYPE; }
   getIcon(): string { return "square-terminal"; }
-  getDisplayText(): string { return this.ctx.s.untitled; }
+  getDisplayText(): string { return this.current?.title ?? this.ctx.s.untitled; }
 
   getState(): Record<string, unknown> {
     const state: SavedState = {
@@ -112,6 +94,7 @@ export class TerminalView extends ItemView {
         if (session) session.customName = saved.names?.[i] ?? null;
       });
       this.activate(this.sessions[Math.min(Math.max(saved.active, 0), this.sessions.length - 1)]);
+      await this.migrateTabs();
     }
     await super.setState(state, result);
   }
@@ -120,9 +103,8 @@ export class TerminalView extends ItemView {
     this.contentEl.empty();
     this.contentEl.addClass("terminal-pane-view");
     this.applyTitleBar();
-    const bar = this.contentEl.createDiv({ cls: "terminal-pane-bar" });
-    this.tabsEl = bar.createDiv({ cls: "terminal-pane-tabs", attr: { role: "tablist" } });
-    this.handleTabDrops(this.tabsEl);
+    const bar = (this.barEl = this.contentEl.createDiv({ cls: "terminal-pane-bar" }));
+
     const actions = bar.createDiv({ cls: "terminal-pane-actions" });
     this.assistantsEl = actions.createDiv({ cls: "terminal-pane-assistants" });
     setIcon(this.assistantsEl.createSpan({ cls: "terminal-pane-assistants-icon" }), "plug-zap");
@@ -132,38 +114,37 @@ export class TerminalView extends ItemView {
     this.changesButton.addClass("terminal-pane-changes");
     this.changesButton.createSpan({ cls: "terminal-pane-changes-count" });
     this.renderChanges();
-    this.button(actions, "plus", this.ctx.s.tabs.newTerminal, () => this.add(this.ctx.settings.defaultProfile));
-    this.button(actions, "chevron-down", this.ctx.s.tabs.chooseProfile, (event) => this.profileMenu(event));
+
+
     this.body = this.contentEl.createDiv({ cls: "terminal-pane-body" });
     this.buildFindBar(this.body);
+    const transferred = transferring.get(this.leaf);
+    if (transferred) {
+      transferring.delete(this.leaf);
+      this.populated = true;
+      this.body.append(transferred.el);
+      this.sessions.push(transferred);
+      this.bindSession(transferred);
+      this.activate(transferred);
+    }
 
     // Files dropped on the terminal are typed in as paths, as in VS Code.
     this.registerDomEvent(this.body, "dragover", (event) => {
-      if (this.dragged || !this.current || this.current.status !== "running") return;
+      if (!this.current || this.current.status !== "running") return;
       event.preventDefault();
       if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
     });
     this.registerDomEvent(this.body, "drop", (event) => {
       const session = this.current;
-      if (this.dragged || !session || session.status !== "running") return;
+      if (!session || session.status !== "running") return;
       event.preventDefault();
       event.stopPropagation();
       const text = this.ctx.dropText(event.dataTransfer);
       if (text) session.paste(text);
     });
 
-    this.observer = new ResizeObserver(() => {
-      this.reserveStatusBar();
-      this.current?.scheduleFit();
-    });
-    this.observer.observe(this.body);
-    const statusBar = document.body.querySelector<HTMLElement>(".status-bar");
-    if (statusBar) this.observer.observe(statusBar);
-    this.registerEvent(this.app.workspace.on("layout-change", () => this.reserveStatusBar()));
-    this.registerDomEvent(window, "focus", () => {
-      flashingPanes.clear();
-      obsidianWindow()?.flashFrame(false);
-    });
+    this.updateLayout();
+    this.registerEvent(this.app.workspace.on("layout-change", () => this.updateLayout()));
     this.registerEvent(this.app.workspace.on("css-change", () => this.applyAppearance()));
     const onFonts = () => { for (const session of this.sessions) session.fontsChanged(); };
     document.fonts.addEventListener("loadingdone", onFonts);
@@ -182,7 +163,9 @@ export class TerminalView extends ItemView {
   }
 
   async onClose(): Promise<void> {
+    this.taskbarBadge.dispose();
     this.observer?.disconnect();
+    this.statusBar = null;
     tabHeaderEl(this.leaf)?.removeClass("terminal-pane-attention");
     stopFlashing(this);
     for (const session of this.sessions) session.dispose();
@@ -194,20 +177,61 @@ export class TerminalView extends ItemView {
 
   /** Opens a new tab running the profile, and shows it unless `show` is false. */
   add(profileId: string, show = true): TerminalSession | null {
+    if (show && this.sessions.length > 0) {
+      void this.openTab(profileId);
+      return null;
+    }
     if (!this.body) return null;
     this.populated = true;
     const session = new TerminalSession(this.body, this.ctx, profileId);
-    session.onChange = () => this.renderTabs();
-    session.onAttention = () => this.attention(session);
-    session.onFindResults((index, count) => {
-      if (session === this.current) this.showFindCount(index, count);
-    });
+    this.bindSession(session);
     session.setVisible(false);
     this.sessions.push(session);
     if (show) this.activate(session);
     else this.renderTabs();
     session.start();
     return session;
+  }
+
+  private bindSession(session: TerminalSession): void {
+    session.onChange = () => this.renderTabs();
+    session.onAttention = () => this.attention(session);
+    session.onFindResults((index, count) => {
+      if (session === this.current) this.showFindCount(index, count);
+    });
+  }
+
+  /** Create a native sibling tab in the same window, including popouts and sidebars. */
+  async openTab(profileId: string, session?: TerminalSession, focus = true): Promise<WorkspaceLeaf> {
+    const parent = this.leaf.parent;
+    const children = (parent as unknown as { children: WorkspaceLeaf[] }).children;
+    const leaf = this.app.workspace.createLeafInParent(parent as unknown as WorkspaceSplit, children.indexOf(this.leaf) + 1);
+    if (session) transferring.set(leaf, session);
+    try {
+      await leaf.setViewState({ type: VIEW_TYPE, active: focus, state: { sessions: [profileId], active: 0 } });
+    } catch (error) {
+      transferring.delete(leaf);
+      leaf.detach();
+      throw error;
+    }
+    if (focus) await this.app.workspace.revealLeaf(leaf);
+    return leaf;
+  }
+
+  /** Split legacy inner tabs into native tabs without restarting their processes. */
+  async migrateTabs(): Promise<void> {
+    const active = this.current;
+    let activeLeaf: WorkspaceLeaf | undefined;
+    // Inserting after this leaf in reverse order preserves the original tab order.
+    for (const session of this.sessions.slice(1).reverse()) {
+      const leaf = await this.openTab(session.profileId, session, false);
+      this.sessions.splice(this.sessions.indexOf(session), 1);
+      if (session === active) activeLeaf = leaf;
+    }
+    if (this.sessions.length && !this.sessions.includes(this.current!)) this.activate(this.sessions[0]);
+    this.renderTabs();
+    if (activeLeaf) await this.app.workspace.revealLeaf(activeLeaf);
+    this.app.workspace.requestSaveLayout();
   }
 
   activate(session: TerminalSession): void {
@@ -222,9 +246,12 @@ export class TerminalView extends ItemView {
 
   /** Moves to the next (1) or previous (-1) tab, wrapping around. */
   cycle(step: number): void {
-    if (!this.current || this.sessions.length < 2) return;
-    const index = this.sessions.indexOf(this.current);
-    this.activate(this.sessions[(index + step + this.sessions.length) % this.sessions.length]);
+    const siblings = this.app.workspace.getLeavesOfType(VIEW_TYPE).filter(l => l.parent === this.leaf.parent);
+    const children = (this.leaf.parent as unknown as { children: WorkspaceLeaf[] }).children;
+    siblings.sort((a, b) => children.indexOf(a) - children.indexOf(b));
+    if (siblings.length < 2) return;
+    const index = siblings.indexOf(this.leaf);
+    void this.app.workspace.revealLeaf(siblings[(index + step + siblings.length) % siblings.length]);
   }
 
   /** Closes a tab and stops its program; closing the last tab closes the pane. */
@@ -288,12 +315,11 @@ export class TerminalView extends ItemView {
    */
   private attention(session: TerminalSession): void {
     if (!this.ctx.settings.notifications) return;
-    const inBackground = !document.hasFocus();
+    const inBackground = !this.contentEl.ownerDocument.hasFocus();
     if (!inBackground && session.hasFocus()) return;
     session.setAttention(true);
     if (inBackground) {
-      obsidianWindow()?.flashFrame(true);
-      flashingPanes.add(this);
+      flashTaskbar(this, this.contentEl.ownerDocument);
     }
   }
 
@@ -367,6 +393,7 @@ export class TerminalView extends ItemView {
     // Obsidian's own tab for the pane shows it too, as when the pane's row is hidden or out of sight.
     tabHeaderEl(this.leaf)?.toggleClass("terminal-pane-waiting", waiting > 0);
     el.toggleClass("is-hidden", names.length === 0);
+    this.updateBar();
     el.toggleClass("is-waiting", waiting > 0);
     if (names.length === 0) return;
     const s = this.ctx.s.assistants;
@@ -396,11 +423,18 @@ export class TerminalView extends ItemView {
     this.ctx.changesUpdated();
   }
 
+  /** The row shows while it has something in it, and takes no room otherwise. */
+  private updateBar(): void {
+    const shown = [this.assistantsEl, this.changesButton].some((el) => el && !el.hasClass("is-hidden"));
+    this.barEl?.toggleClass("is-hidden", !shown);
+  }
+
   private renderChanges(): void {
     const button = this.changesButton;
     if (!button) return;
     const count = this.changes.size;
     button.toggleClass("is-hidden", count === 0);
+    this.updateBar();
     button.querySelector(".terminal-pane-changes-count")?.setText(String(count));
     const broken = totalBroken(this.changes.list().map((change) => this.brokenLinks(change)));
     button.toggleClass("has-broken-links", broken > 0);
@@ -507,10 +541,35 @@ export class TerminalView extends ItemView {
    * Obsidian's status bar floats over the bottom right of the window, on top of whatever pane is
    * there. Keeps the terminal's last rows out from under it.
    */
+  private updateLayout(): void {
+    if (!this.body) return;
+    const win = this.body.ownerDocument.defaultView as (Window & typeof globalThis) | null;
+    if (!win) return;
+    if (this.layoutWindow !== win) {
+      this.observer?.disconnect();
+      this.layoutWindow = win;
+      this.statusBar = null;
+      this.observer = new win.ResizeObserver(() => {
+        this.reserveStatusBar();
+        this.current?.scheduleFit();
+      });
+      this.observer.observe(this.body);
+    }
+    this.reserveStatusBar();
+    this.taskbarBadge.update(this.contentEl);
+    this.current?.scheduleFit();
+  }
+
   private reserveStatusBar(): void {
     const body = this.body;
     if (!body) return;
-    const bar = document.body.querySelector<HTMLElement>(".status-bar");
+    // A popout has its own viewport. The main window's bar coordinates are unrelated to it.
+    const bar = body.ownerDocument.querySelector<HTMLElement>(".status-bar");
+    if (bar !== this.statusBar) {
+      if (this.statusBar) this.observer?.unobserve(this.statusBar);
+      if (bar) this.observer?.observe(bar);
+      this.statusBar = bar;
+    }
     let overlap = 0;
     // Not isShown(): a fixed element has no offsetParent, so that reports it as hidden.
     const rect = bar?.getBoundingClientRect();
@@ -520,154 +579,23 @@ export class TerminalView extends ItemView {
         overlap = Math.min(Math.ceil(pane.bottom - rect.top), pane.height);
       }
     }
-    body.setCssProps({ "--terminal-pane-reserve": `${overlap}px` });
+    const reserve = `${overlap}px`;
+    if (body.style.getPropertyValue("--terminal-pane-reserve") !== reserve) {
+      body.setCssProps({ "--terminal-pane-reserve": reserve });
+      this.current?.scheduleFit();
+    }
   }
 
   // Tab row
 
   private renderTabs(): void {
+    refreshHeader(this.leaf);
     // Obsidian's own tab for this pane carries the mark too: the pane's tab row is out of sight
     // while another note's tab is open or the sidebar shows another view.
     const marked = this.sessions.some((s) => s.attention);
     tabHeaderEl(this.leaf)?.toggleClass("terminal-pane-attention", marked);
     // A mark withdrawn by its program also stops the taskbar flash, unless another pane still has one.
     if (!marked) stopFlashing(this);
-    const tabsEl = this.tabsEl;
-    if (!tabsEl) return;
-    // With one terminal the row only repeats its name; its buttons are also commands.
-    tabsEl.parentElement?.toggleClass("is-hidden", this.ctx.settings.hideSingleTabRow && this.sessions.length <= 1);
-    const { s } = this.ctx;
-    tabsEl.empty();
-    for (const session of this.sessions) {
-      const active = session === this.current;
-      const tab = tabsEl.createDiv({
-        cls: [
-          "terminal-pane-tab",
-          ...(active ? ["is-active"] : []),
-          ...(session.status === "exited" ? ["is-exited"] : []),
-          ...(session.attention ? ["has-attention"] : []),
-          ...(session === this.dragged ? ["is-dragging"] : []),
-        ],
-        attr: { role: "tab", "aria-selected": String(active), tabindex: active ? "0" : "-1", draggable: "true" },
-      });
-      if (session.attention) tab.createSpan({ cls: "terminal-pane-tab-mark", attr: { "aria-label": s.attention } });
-      tab.createSpan({ cls: "terminal-pane-tab-title", text: session.title });
-      // The full title, and the profile behind a name or a program's title.
-      tab.setAttr("title", session.title === session.profileTitle ? session.title : `${session.title} (${session.profileTitle})`);
-      tab.addEventListener("dblclick", () => void this.rename(session));
-      const close = tab.createDiv({ cls: "clickable-icon terminal-pane-tab-close", attr: { "aria-label": s.tabs.close } });
-      setIcon(close, "x");
-      tab.addEventListener("click", () => this.activate(session));
-      close.addEventListener("click", (event) => {
-        event.stopPropagation();
-        this.close(session);
-      });
-      // Middle click closes, as in browsers and VS Code.
-      tab.addEventListener("auxclick", (event) => {
-        if (event.button === 1) this.close(session);
-      });
-      tab.addEventListener("contextmenu", (event) => this.tabMenu(event, session));
-      tab.addEventListener("keydown", (event) => this.tabKey(event, session));
-      tab.addEventListener("dragstart", (event) => {
-        if (!event.dataTransfer) return;
-        this.dragged = session;
-        // A type of its own, so nothing else (a note, the terminal) takes the tab for dropped text.
-        event.dataTransfer.setData(TAB_DRAG_TYPE, session.profileId);
-        event.dataTransfer.effectAllowed = "move";
-        tab.addClass("is-dragging");
-      });
-      if (active) tab.scrollIntoView({ block: "nearest", inline: "nearest" });
-    }
-  }
-
-  /**
-   * Drops on the tab row move the dragged tab. The row listens rather than each tab, since a
-   * program's new title redraws the tabs, and with them their listeners, in the middle of a drag.
-   */
-  private handleTabDrops(tabsEl: HTMLElement): void {
-    const clear = () => {
-      for (const el of Array.from(tabsEl.children)) el.removeClass("drop-before", "drop-after");
-    };
-    /** Where the dragged tab would go: in front of the tab at this index, or at the end. */
-    const target = (event: DragEvent): { before: number; el: Element | null; front: boolean } => {
-      const el = (event.target as Element | null)?.closest?.(".terminal-pane-tab") ?? null;
-      const index = el ? Array.prototype.indexOf.call(tabsEl.children, el) : -1;
-      if (!el || index < 0) return { before: this.sessions.length, el: tabsEl.lastElementChild, front: false };
-      const rect = el.getBoundingClientRect();
-      const front = dropsBefore(event.clientX, rect.left, rect.right);
-      return { before: front ? index : index + 1, el, front };
-    };
-    this.registerDomEvent(tabsEl, "dragover", (event) => {
-      if (!this.dragged) return;
-      event.preventDefault();
-      if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
-      const { el, front } = target(event);
-      clear();
-      el?.addClass(front ? "drop-before" : "drop-after");
-    });
-    this.registerDomEvent(tabsEl, "dragleave", (event) => {
-      if (!tabsEl.contains(event.relatedTarget as Node | null)) clear();
-    });
-    this.registerDomEvent(tabsEl, "drop", (event) => {
-      const session = this.dragged;
-      if (!session) return;
-      event.preventDefault();
-      this.moveTab(session, target(event).before);
-    });
-    // On the document: the dragged tab may have been redrawn, and a new element never sees dragend.
-    this.registerDomEvent(document, "dragend", () => {
-      if (!this.dragged) return;
-      this.dragged = null;
-      this.renderTabs();
-    });
-  }
-
-  /** Puts the tab in front of the tab at `before` (or last), and keeps the order in the layout. */
-  private moveTab(session: TerminalSession, before: number): void {
-    const sessions = moveBefore(this.sessions, this.sessions.indexOf(session), before);
-    this.dragged = null;
-    if (sessions !== this.sessions) {
-      this.sessions = [...sessions];
-      this.app.workspace.requestSaveLayout();
-    }
-    this.renderTabs();
-  }
-
-  /**
-   * Arrow keys move between tabs, and with Shift move the tab itself; Enter or Space shows one,
-   * Delete closes it.
-   */
-  private tabKey(event: KeyboardEvent, session: TerminalSession): void {
-    const index = this.sessions.indexOf(session);
-    const focusTab = (i: number) => (this.tabsEl?.children[i] as HTMLElement | undefined)?.focus();
-    if (event.shiftKey && (event.key === "ArrowRight" || event.key === "ArrowLeft")) {
-      event.preventDefault();
-      const to = index + (event.key === "ArrowRight" ? 1 : -1);
-      if (to < 0 || to >= this.sessions.length) return;
-      this.moveTab(session, event.key === "ArrowRight" ? to + 1 : to);
-      focusTab(to);
-    } else if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
-      event.preventDefault();
-      focusTab((index + (event.key === "ArrowRight" ? 1 : -1) + this.sessions.length) % this.sessions.length);
-    } else if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      this.activate(session);
-    } else if (event.key === "Delete") {
-      event.preventDefault();
-      this.close(session);
-    }
-  }
-
-  private tabMenu(event: MouseEvent, session: TerminalSession): void {
-    const { s } = this.ctx;
-    const menu = new Menu();
-    menu.addItem((item) => item.setTitle(s.tabs.restart).setIcon("rotate-ccw").onClick(() => {
-      this.activate(session);
-      session.restart();
-    }));
-    menu.addItem((item) => item.setTitle(s.tabs.rename).setIcon("pencil").onClick(() => void this.rename(session)));
-    menu.addItem((item) => item.setTitle(s.tabs.close).setIcon("x").onClick(() => this.close(session)));
-    menu.showAtMouseEvent(event);
   }
 
   /** Asks for a name for the tab; an empty one goes back to the program's title or the profile. */
@@ -688,6 +616,13 @@ export class TerminalView extends ItemView {
   onPaneMenu(menu: Menu, source: string): void {
     super.onPaneMenu(menu, source);
     const { s, settings } = this.ctx;
+    const session = this.current;
+    if (session) {
+      menu.addItem(item => item.setSection("terminal-pane").setTitle(s.tabs.rename).setIcon("pencil")
+        .onClick(() => void this.rename(session)));
+      menu.addItem(item => item.setSection("terminal-pane").setTitle(s.tabs.restart).setIcon("rotate-ccw")
+        .onClick(() => session.restart()));
+    }
     menu.addItem((item) => item.setSection("terminal-pane").setTitle(s.tabs.newTerminal).setIcon("plus")
       .onClick(() => this.add(settings.defaultProfile)));
     if (settings.profiles.length > 1) {
@@ -701,19 +636,6 @@ export class TerminalView extends ItemView {
       menu.addItem((item) => item.setSection("terminal-pane").setTitle(s.review.reviewAll).setIcon("files")
         .onClick(() => this.ctx.reviewAllChanges()));
     }
-  }
-
-  private profileMenu(event: MouseEvent): void {
-    const { profiles, defaultProfile } = this.ctx.settings;
-    const menu = new Menu();
-    for (const profile of profiles) {
-      menu.addItem((item) => item
-        .setTitle(profile.name || profile.command || profile.id)
-        .setIcon("square-terminal")
-        .setChecked(profile.id === defaultProfile)
-        .onClick(() => this.add(profile.id)));
-    }
-    menu.showAtMouseEvent(event);
   }
 
   private button(parent: HTMLElement, icon: string, label: string, onClick: (event: MouseEvent) => void): HTMLElement {

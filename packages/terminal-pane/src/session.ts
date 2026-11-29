@@ -114,6 +114,7 @@ export class TerminalSession {
   private readonly fit = new FitAddon();
   private webgl: WebglAddon | null = null;
   private frame = 0;
+  private frameWindow: Window | null = null;
   private fitRetries = 0;
   private resizeTimer: number | undefined;
   private shellInputReady = false;
@@ -291,7 +292,7 @@ export class TerminalSession {
 
   /** Whether the terminal has the keyboard. */
   hasFocus(): boolean {
-    return this.term.textarea !== undefined && document.activeElement === this.term.textarea;
+    return this.term.textarea !== undefined && this.el.ownerDocument.activeElement === this.term.textarea;
   }
 
   setAttention(value: boolean): void {
@@ -365,7 +366,7 @@ export class TerminalSession {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
-    if (this.frame) cancelAnimationFrame(this.frame);
+    if (this.frame) this.frameWindow?.cancelAnimationFrame(this.frame);
     window.clearTimeout(this.resizeTimer);
     window.clearTimeout(this.quietTimer);
     this.hideHint();
@@ -380,8 +381,20 @@ export class TerminalSession {
    * new size cannot feed back into another fit. A hidden terminal keeps its size.
    */
   scheduleFit(): void {
-    if (this.frame || this.disposed) return;
-    this.frame = requestAnimationFrame(() => {
+    // Moving a terminal to a popout can lose the glyph canvas without a usable recovery event.
+    // Its DOM renderer follows the element into the new document without a GPU atlas.
+    if (this.el.ownerDocument !== document && this.webgl) this.dropRenderer();
+    const win = this.el.ownerDocument.defaultView;
+    if (!win || this.disposed) return;
+    // The main window's frames pause when it is minimized, even while a popout is visible.
+    // Cancel a queued fit on the old window when the pane moves between documents.
+    if (this.frame && this.frameWindow !== win) {
+      this.frameWindow?.cancelAnimationFrame(this.frame);
+      this.frame = 0;
+    }
+    if (this.frame) return;
+    this.frameWindow = win;
+    this.frame = win.requestAnimationFrame(() => {
       this.frame = 0;
       if (!this.isVisible()) return;
       // Until the font is measured there is no size to fit to; try again on the next frame.
@@ -401,6 +414,7 @@ export class TerminalSession {
    * terminal keeps working with the DOM renderer.
    */
   private useWebgl(term: Terminal): void {
+    if (this.el.ownerDocument !== document) return;
     try {
       const webgl = new WebglAddon();
       webgl.onContextLoss(() => {

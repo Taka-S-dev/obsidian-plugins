@@ -8,7 +8,7 @@ The interface follows Obsidian's language: Japanese when Obsidian is in Japanese
 
 ## What it does
 
-- One pane holds several terminals as tabs, each running its own program. It opens in the right sidebar; drag its icon into the main area to place it next to your notes, and it stays there.
+- Each Obsidian tab holds one terminal. Use native tabs to switch, reorder, close, or move terminals to another window. Legacy inner tabs migrate to separate native tabs.
 - Programs run in a real pseudo terminal (ConPTY), so full-screen programs work: TUIs, editors, `copilot`, `nvim`.
 - Each tab runs a *profile*: a named command line. PowerShell, Command Prompt and GitHub Copilot CLI are set up to start with; add your own.
 - The open tabs are saved with the workspace and start again when Obsidian restarts (their programs start fresh).
@@ -20,12 +20,13 @@ The interface follows Obsidian's language: Japanese when Obsidian is in Japanese
 
 ## Usage
 
-The row above the terminal shows the tabs.
+Terminals use Obsidian's native tab bar.
 
-- **+** opens a tab with the default profile; **▾** lists the profiles to choose from.
-- Click a tab to show it. Close it with its **×**, a middle click, or **Close** in its right-click menu, which also has **Restart**. A tab shows the title the program in it sets, such as Claude Code's, when it sets one; double-click it, or use **Rename** in its menu, to give it a name that stays. Drag a tab along the row to change the order, which is kept with the workspace. With a tab focused, Left and Right move between tabs, Shift+Left and Shift+Right move the tab itself, Enter or Space shows one, and Delete closes it.
-- Closing the last tab closes the pane.
-- When a program ends, its tab is dimmed and the terminal says so. Press Enter in it to start the program again.
+- Use **New terminal** or a profile entry in the tab context menu, or the **New terminal** command, to open a sibling tab in the same window.
+- Tabs show the running program's title. Use **Rename** or **Restart** in the context menu.
+- Use Obsidian's standard controls to reorder, close, or move tabs. Closing a tab stops only its program.
+- In a terminal popout, **+** adds the default terminal. In the main window or a tab group containing notes or other views, it opens Obsidian's regular new tab.
+- Press Enter in an exited terminal to restart its program.
 
 ### Commands
 
@@ -62,7 +63,7 @@ Shift+Enter is sent as Alt+Enter (ESC, then Enter). xterm.js, which draws the te
 - A path or `[[wikilink]]` in the output that names a file in the vault becomes a link: click it to open the note, Ctrl+click to open it in a new tab. Paths may be relative to the vault or absolute, with either slash. A relative path with no file at that place is looked up the way Obsidian resolves a `[[link]]`, so a bare file name such as `Index.md` works too. A path with spaces counts when it is in quotes. The note never opens in the terminal's own tab.
 - Links keep the colors the program gave them. Hovering underlines one, and after a moment shows the note it opens and how.
 - Drop files or folders on the terminal to type their paths, quoted as needed: relative to the vault when dragged from Obsidian, absolute when dragged from Windows Explorer.
-- Notes that change while a program is working, such as notes an assistant edits, are counted on a button next to **+**. A program counts as working from Enter or its latest output until it has been quiet for 30 seconds, and while it shows progress; a change another plugin or a sync makes in that time is listed too. Its menu lists them, newest first, marked new, renamed or deleted. Click one to see what changed as a diff, from before the first change to now; Ctrl+click opens the note in a new tab. **See all changes** shows every one in a single tab, and **Undo all changes** puts every note back after asking. Saves of a note you have just typed in are left out. **Clear the list** in the menu empties it.
+- Notes that change while a program is working, such as notes an assistant edits, are counted on a button in the bar above the terminal, which shows only while it has something in it. A program counts as working from Enter or its latest output until it has been quiet for 30 seconds, and while it shows progress; a change another plugin or a sync makes in that time is listed too. Its menu lists them, newest first, marked new, renamed or deleted. Click one to see what changed as a diff, from before the first change to now; Ctrl+click opens the note in a new tab. **See all changes** shows every one in a single tab, and **Undo all changes** puts every note back after asking. Saves of a note you have just typed in are left out. **Clear the list** in the menu empties it.
 - The diff of a change has **Undo change**, which asks first and then puts the file back: an edited file gets its earlier contents, a new file is deleted (following Obsidian's setting for deleted files), a deleted file is created again, and a renamed file gets its old name back, with links updated. To have the earlier contents, the plugin keeps the text of the vault's notes, canvases and bases in memory, up to a million characters per file and 32 million in all; a change to a file past those limits can be seen but not undone.
 - When a program deletes or moves a file that other notes link to, the button turns to the warning colour and the entry shows how many links broke; its diff lists the notes they are in. A program moving a file reaches Obsidian as a deletion and a new file, so a new file with the contents of one just deleted is shown as a rename. For a rename, **Update links** points the links at the new name, as renaming the file in Obsidian does; for a deletion, **Undo change** mends them.
 
@@ -114,7 +115,6 @@ Each profile gets its own "Open terminal" command, so a profile can have a hotke
 - **Profiles**: add, rename, change or remove.
 - **Default profile**: used by +, New terminal and Toggle terminal.
 - **Open terminals in**: where a new pane opens when there is none (right sidebar or a new tab). An existing pane stays where you put it.
-- **Hide the tab row with one terminal**: off by default. On, the row with the tab, the changed-notes button and **+** is hidden while only one terminal is open, and comes back with a second. Right-click the pane's tab, or use its ⋮ menu, to open a terminal or see the changed notes; the commands for them still work too.
 - **Show the title bar**: on by default. Turn off to hide Obsidian's bar with back, forward, the title and the menu above a terminal in the main area, giving its height to the terminal. Right-clicking the tab shows the same menu.
 - **Font size** and **Font**: font names separated by commas. Use a Nerd Font, such as JetBrainsMono Nerd Font, to show the icons many terminal programs draw. Empty uses Obsidian's monospace font. Ctrl+wheel over a terminal also changes the size, as in VS Code.
 - **Shift+Enter inserts a line break**: on by default; see [Keys](#keys).

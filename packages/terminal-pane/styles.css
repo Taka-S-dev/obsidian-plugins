@@ -1,4 +1,4 @@
-/* The pane: a row of tabs, then the terminal of the selected tab. */
+/* The pane: a row with the assistants and the changed notes, then the terminal. */
 .terminal-pane-view.view-content {
   display: flex;
   flex-direction: column;
@@ -15,77 +15,7 @@
   border-bottom: var(--border-width) solid var(--background-modifier-border);
 }
 
-/* Tabs scroll sideways when there are more than fit. */
-.terminal-pane-tabs {
-  display: flex;
-  flex: 1 1 auto;
-  min-width: 0;
-  gap: var(--size-4-1);
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.terminal-pane-tab {
-  display: flex;
-  align-items: center;
-  flex: 0 0 auto;
-  max-width: 12em;
-  gap: var(--size-2-1);
-  padding: var(--size-2-1) var(--size-2-1) var(--size-2-1) var(--size-4-2);
-  border-radius: var(--radius-s);
-  font-size: var(--font-ui-small);
-  color: var(--text-muted);
-  cursor: var(--cursor);
-}
-
-.terminal-pane-tab:hover {
-  background-color: var(--background-modifier-hover);
-  color: var(--text-normal);
-}
-
-.terminal-pane-tab.is-active {
-  background-color: var(--background-modifier-active-hover);
-  color: var(--text-normal);
-}
-
-/* A tab being dragged, and the edge it would be dropped at. */
-.terminal-pane-tab.is-dragging {
-  opacity: 0.5;
-}
-
-.terminal-pane-tab.drop-before {
-  box-shadow: inset 2px 0 0 var(--interactive-accent);
-}
-
-.terminal-pane-tab.drop-after {
-  box-shadow: inset -2px 0 0 var(--interactive-accent);
-}
-
-.terminal-pane-tab:focus-visible {
-  box-shadow: 0 0 0 2px var(--background-modifier-border-focus);
-  outline: none;
-}
-
-/* A tab whose program has ended. */
-.terminal-pane-tab.is-exited .terminal-pane-tab-title {
-  font-style: italic;
-  opacity: 0.6;
-}
-
-/*
- * A tab whose program finished replying while nobody was looking. Orange rather than the accent
- * color, which Obsidian already uses for the active tab and selections.
- */
-.terminal-pane-tab-mark {
-  flex: 0 0 auto;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background-color: var(--color-orange);
-  animation: terminal-pane-blink 1.6s ease-in-out infinite;
-}
-
-.terminal-pane-tab.has-attention .terminal-pane-tab-title,
+/* A program that finished replying while nobody was looking marks Obsidian's own tab for the pane. */
 .workspace-tab-header.terminal-pane-attention .workspace-tab-header-inner-title {
   color: var(--color-orange);
   font-weight: var(--font-semibold);
@@ -115,32 +45,10 @@
   50% { opacity: 0.25; }
 }
 
-.terminal-pane-tab-title {
-  max-width: 16em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* The close button shows on the selected tab and on hover, like Obsidian's own tabs. */
-.terminal-pane-tab-close {
-  padding: 2px;
-  visibility: hidden;
-}
-
-.terminal-pane-tab.is-active .terminal-pane-tab-close,
-.terminal-pane-tab:hover .terminal-pane-tab-close {
-  visibility: visible;
-}
-
-.terminal-pane-tab-close svg {
-  width: var(--icon-xs);
-  height: var(--icon-xs);
-}
-
 .terminal-pane-actions {
   display: flex;
   flex: 0 0 auto;
+  margin-left: auto;
 }
 
 /* The space below the tabs; the terminal is fitted to it. */

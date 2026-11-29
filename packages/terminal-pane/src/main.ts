@@ -13,6 +13,7 @@ import type { PtyProcess } from "./pty-process.ts";
 import type { SessionContext, VaultLink } from "./session.ts";
 import { defaultSettings, FONT_SIZE, normalizeSettings, type Settings } from "./settings.ts";
 import { TerminalSettingTab } from "./settings-tab.ts";
+import { installTerminalTabButtons } from "./native-tab-button.ts";
 import { TerminalView, VIEW_TYPE } from "./view.ts";
 import { type AssistantBridge, type DiffViewer, IdeBridge } from "./ide-bridge.ts";
 import { CopilotBridge } from "./copilot-bridge.ts";
@@ -76,6 +77,7 @@ export default class TerminalPanePlugin extends Plugin implements SessionContext
     this.register(() => style.remove());
 
     this.registerView(VIEW_TYPE, (leaf) => new TerminalView(leaf, this));
+    installTerminalTabButtons(this);
     this.registerView(DIFF_VIEW_TYPE, (leaf) => new DiffView(leaf, this.s, {
       decide: (key, approve) => this.decideDiff(key, approve),
       openFile: (path) => this.openFile(path, false),
@@ -619,8 +621,7 @@ export default class TerminalPanePlugin extends Plugin implements SessionContext
   private async newTerminal(profileId: string): Promise<void> {
     const view = await this.findView();
     if (!view) return this.createView(profileId);
-    await this.reveal(view);
-    view.add(profileId);
+    await view.openTab(profileId);
   }
 
   /** Shows the tab already running the profile, or opens one. */
