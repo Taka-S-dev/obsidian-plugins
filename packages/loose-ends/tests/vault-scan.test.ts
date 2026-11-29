@@ -6,8 +6,8 @@ test("extensions are lower case, and a leading dot is not one", () => {
   assert.equal(extensionOf("a/b.PNG"), "png");
   assert.equal(extensionOf("a.b/c"), "");
   assert.equal(extensionOf(".hidden"), "");
-  assert.equal(extensionOf("How about ...?"), "");
-  assert.ok(!isFileTarget("How about ...?", false));
+  assert.equal(extensionOf("Salt to taste...?"), "");
+  assert.ok(!isFileTarget("Salt to taste...?", false));
 });
 
 test("the folders setting is one per line", () => {

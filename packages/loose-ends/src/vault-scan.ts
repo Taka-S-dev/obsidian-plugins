@@ -3,7 +3,7 @@
 /** Notes, canvases and bases are where links come from; they are never listed as unused. */
 const SOURCES = new Set(["md", "canvas", "base"]);
 
-/** "a/b.PNG" -> "png"; "" without one. Only letters and digits make an extension ("How about ...?" has none). */
+/** "a/b.PNG" -> "png"; "" without one. Only letters and digits make an extension ("Salt to taste...?" has none). */
 export function extensionOf(path: string): string {
   const name = path.slice(path.lastIndexOf("/") + 1);
   const dot = name.lastIndexOf(".");

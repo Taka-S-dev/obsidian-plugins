@@ -75,7 +75,7 @@ export class LooseEndsView extends ItemView {
   }
 
   async onOpen(): Promise<void> {
-    // A file deleted or renamed elsewhere (say from the file menu here) leaves the list at once;
+    // A file deleted or renamed elsewhere (from the file menu here, for one) leaves the list at once;
     // the vault is not read again for it.
     this.registerEvent(this.app.vault.on("delete", (f) => this.drop(f.path)));
     this.registerEvent(this.app.vault.on("rename", (_f, old) => this.drop(old)));
@@ -601,7 +601,7 @@ export class LooseEndsView extends ItemView {
     new ConfirmModal(this.app, this.plugin.s, paths, emptied, (withFolders) => void this.trash([...paths, ...withFolders])).open();
   }
 
-  /** Moves to Obsidian's trash what is still unused or still empty; anything that changed is kept. */
+  /** Moves to Obsidian's trash what is still unused, still blank or still empty; anything that changed is kept. */
   private async trash(paths: string[]): Promise<void> {
     const s = this.plugin.s;
     let moved = 0;
