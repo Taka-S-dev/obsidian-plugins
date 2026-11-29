@@ -20,6 +20,7 @@ import { findLinkCandidates, type LinkCandidate } from "./vault-links.ts";
 import type { Profile, Settings } from "./settings.ts";
 import { fontFor, themeFor } from "./theme.ts";
 import { glyphCanvases } from "./xterm-internals.ts";
+import { integratePowerShell, READLINE_PREFIX } from "./powershell.ts";
 
 /** Glyph canvases already watched for loss; terminals sharing an atlas share its canvases. */
 const watchedCanvases = new WeakSet<HTMLCanvasElement>();
@@ -115,6 +116,7 @@ export class TerminalSession {
   private frame = 0;
   private fitRetries = 0;
   private resizeTimer: number | undefined;
+  private shellInputReady = false;
   private proc: PtyProcess | null = null;
   private untrack: (() => void) | null = null;
   private unacked = 0;
@@ -166,6 +168,11 @@ export class TerminalSession {
     term.attachCustomKeyEventHandler((event) => this.handleKey(event));
     term.onData((data) => this.input(data));
     term.onResize(() => this.schedulePtyResize());
+    term.parser.registerOscHandler(633, (data) => {
+      if (data !== `${READLINE_PREFIX}1` && data !== `${READLINE_PREFIX}0`) return false;
+      this.shellInputReady = data === `${READLINE_PREFIX}1`;
+      return true;
+    });
     term.onBell(() => this.onAttention());
     term.onTitleChange((raw) => {
       const title = programTitle(raw);
@@ -237,7 +244,7 @@ export class TerminalSession {
     if (typeof launch === "string") return this.fail(launch);
     const { cols, rows } = this.size();
     const proc = new PtyProcess(settings.nodePath, this.ctx.hostScript(), {
-      t: "spawn", ...launch, cwd: this.ctx.vaultPath(), env: environment(this.ctx.programEnvironment()), cols, rows,
+      t: "spawn", ...integratePowerShell(launch), cwd: this.ctx.vaultPath(), env: environment(this.ctx.programEnvironment()), cols, rows,
       useConptyDll: settings.bundledConpty,
     }, {
       output: (data) => this.output(data),
@@ -472,6 +479,7 @@ export class TerminalSession {
     window.clearTimeout(this.quietTimer);
     this.awaitingReply = false;
     this.progressBusy = false;
+    this.shellInputReady = false;
     if (this.status !== "exited") {
       this.status = "exited";
       if (!this.disposed) this.onChange();
@@ -480,6 +488,7 @@ export class TerminalSession {
 
   private input(data: string): void {
     if (this.status === "running") {
+      if (/[\r\n\x03]/.test(data)) this.shellInputReady = false;
       this.proc?.write(data);
       if (data.includes("\r")) {
         this.awaitingReply = true;
@@ -663,6 +672,11 @@ export class TerminalSession {
    */
   private schedulePtyResize(): void {
     window.clearTimeout(this.resizeTimer);
-    this.resizeTimer = window.setTimeout(() => this.proc?.resize(this.term.cols, this.term.rows), 100);
+    this.resizeTimer = window.setTimeout(() => {
+      this.proc?.resize(this.term.cols, this.term.rows);
+      // PSReadLine keeps the old prompt column when ConPTY reflows a wrapped prompt. Ctrl+L
+      // recalculates it while preserving the editable line. Never send this to a running command.
+      if (this.shellInputReady && this.term.buffer.active.type === "normal") this.proc?.write("\x0c");
+    }, 100);
   }
 }
