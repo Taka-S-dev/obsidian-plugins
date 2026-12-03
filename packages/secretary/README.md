@@ -185,7 +185,7 @@ Besides the settings, `data.json` holds the notices (the latest 100; beyond that
 
 ## Notes
 
-- The only writes are to the inbox and reminders notes (appending lines, and checking off, editing, deleting or undoing from the panel or the reminder alert), the lines of due tasks checked off, moved or undone from the panel, deleting or moving files in the queue folder, and files attached to reminders: copied into the attachments folder, and those copies moved to the trash once nothing links to them. No other note, line or file is written.
+- The only writes are to the inbox and reminders notes (appending lines, and checking off, editing, deleting or undoing from the panel or the reminder alert), the lines of due tasks checked off, moved or undone from the panel and the subtask lines under them added, checked off or deleted there, deleting or moving files in the queue folder, and files attached to reminders: copied into the attachments folder, and those copies moved to the trash once nothing links to them. No other note, line or file is written.
 - Any program running as the same user can drop files into the queue. Text that arrives is only displayed, and a link in it opens only when clicked; a file that is not a known kind of document, or a server not opened before, asks first (see Links).
 - Windows notifications use `Notification`. If another plugin replaces `Notification`, this plugin's notifications pass through it too.
 - Provided as is, without warranty. Use at your own risk; the author is not liable for any damage arising from its use ([LICENSE](../../LICENSE)).
