@@ -10,10 +10,13 @@ import {
   markDone,
   parseReminderInput,
   parseReminders,
+  removeReminder,
   reschedule,
   tomorrowAt,
   upcomingToday,
 } from "../src/reminders.ts";
+import { addSubtask } from "../src/tasks.ts";
+import { insertLine } from "../src/done-today.ts";
 
 const at = (d: number, h: number, m: number) => new Date(2026, 10, d, h, m);
 
@@ -138,4 +141,36 @@ test("reschedule can change the text too, keeping the line's own start", () => {
 
 test("tomorrowAt is the same time on the next day", () => {
   assert.deepEqual(tomorrowAt(new Date(2026, 10, 30, 23, 0), "15:00"), { date: "2026-12-01", time: "15:00" });
+});
+
+test("a reminder reads the task lines under it as subtasks, and is deleted with them", () => {
+  const note = [
+    "# Reminders",
+    "- [ ] 2026-11-21 10:00 Pack for the trip",
+    "\t- [x] Charge the camera",
+    "\t- [ ] Print the tickets",
+    "",
+    "- [ ] 2026-11-22 09:00 Water the plants",
+    "",
+  ].join("\r\n");
+  const [trip, plants] = parseReminders(note);
+  assert.deepEqual(trip.subtasks.map((s) => [s.line, s.done, s.body, s.depth]), [
+    [2, true, "Charge the camera", 1],
+    [3, false, "Print the tickets", 1],
+  ]);
+  assert.deepEqual(plants.subtasks, []);
+  const out = removeReminder(note, trip)!;
+  assert.deepEqual(out.removed, ["- [ ] 2026-11-21 10:00 Pack for the trip", "\t- [x] Charge the camera", "\t- [ ] Print the tickets"]);
+  assert.equal(out.content, ["# Reminders", "", "- [ ] 2026-11-22 09:00 Water the plants", ""].join("\r\n"));
+  // Put back in order, as Undo does.
+  assert.equal(out.removed.reduce((c, l, i) => insertLine(c, trip.line + i, l), out.content), note);
+});
+
+test("a subtask is added under a reminder", () => {
+  const note = ["- [ ] 2026-11-21 10:00 Pack for the trip", "- [ ] 2026-11-22 09:00 Water the plants"].join("\n");
+  const [trip] = parseReminders(note);
+  assert.equal(
+    addSubtask(note, trip.line, trip.raw, "Print the tickets"),
+    ["- [ ] 2026-11-21 10:00 Pack for the trip", "    - [ ] Print the tickets", "- [ ] 2026-11-22 09:00 Water the plants"].join("\n"),
+  );
 });

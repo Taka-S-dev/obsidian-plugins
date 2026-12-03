@@ -28,7 +28,7 @@ import type { QueueMessage } from "./queue.ts";
 import { dueReminders, formatReminder, later, markDone, parseReminders, removeReminder, reschedule, tomorrowAt, type Reminder } from "./reminders.ts";
 import { DEFAULT_SETTINGS, mergeSettings, SecretarySettingTab, type SecretarySettings } from "./settings.ts";
 import { defaultQueueDir, ensureQueueDir, listMessages, messageKey, readMessage, rejectMessage, removeMessage } from "./spool.ts";
-import { addSubtask, checkTask, parseDueTasks, reminderTextFor, setDue, type DueTask, type SubTask } from "./tasks.ts";
+import { addSubtask, checkTask, parseDueTasks, reminderTextFor, setDue, type DueTask, type SubTask, type SubtaskHost } from "./tasks.ts";
 import { confirm } from "./confirm-modal.ts";
 import { DateModal } from "./date-modal.ts";
 import { AGENDA_VIEW, AgendaView } from "./agenda-view.ts";
@@ -496,8 +496,9 @@ export default class Secretary extends Plugin {
     ).open();
   }
 
-  /** Checks a reminder off before its time, from the panel. */
+  /** Checks a reminder off before its time, from the panel; with subtasks still open it asks first. */
   async completeReminder(r: Reminder): Promise<void> {
+    if (!(await this.confirmOpenSubtasks(r.subtasks))) return;
     let ok = false;
     try {
       ok = await this.markReminderDone(r);
@@ -533,13 +534,17 @@ export default class Secretary extends Plugin {
 
   /** Deletes a reminder's line from the note, from the panel's menu; Undo in the notice puts it back. */
   async deleteReminder(r: Reminder): Promise<void> {
-    let ok = false;
+    let removed: string[] = [];
     try {
-      ok = await this.updateReminder(r, (content) => removeReminder(content, r));
+      await this.updateReminder(r, (content) => {
+        const out = removeReminder(content, r);
+        removed = out?.removed ?? [];
+        return out?.content ?? null;
+      });
     } catch (e) {
       console.error("[secretary] could not delete a reminder", e);
     }
-    if (ok) this.offerRestore(this.remindersPath(), r.line, r.raw);
+    if (removed.length > 0) this.offerRestore(this.remindersPath(), r.line, removed);
     else new Notice(this.s.alert.failed, NOTICE_MS);
     await this.tick();
   }
@@ -557,13 +562,15 @@ export default class Secretary extends Plugin {
     await this.tick();
   }
 
-  private offerRestore(path: string, line: number, raw: string): void {
-    this.offerUndo(this.s.panel.deletedNotice(lineLabel(raw, ymd(new Date()))), async () => {
+  /** Offers Undo for deleted lines: the first is named in the notice, the rest were under it. */
+  private offerRestore(path: string, line: number, raw: string | string[]): void {
+    const lines = typeof raw === "string" ? [raw] : raw;
+    this.offerUndo(this.s.panel.deletedNotice(lineLabel(lines[0], ymd(new Date()))), async () => {
       const file = this.app.vault.getAbstractFileByPath(path);
       let ok = false;
       if (file instanceof TFile) {
         try {
-          await this.app.vault.process(file, (content) => insertLine(content, line, raw));
+          await this.app.vault.process(file, (content) => lines.reduce((c, l, i) => insertLine(c, line + i, l), content));
           ok = true;
         } catch (e) {
           console.error("[secretary] could not put a deleted line back", e);
@@ -677,17 +684,25 @@ export default class Secretary extends Plugin {
    * likely not finished.
    */
   async completeTask(task: DueTask): Promise<void> {
-    const open = task.subtasks.filter((s) => !s.done).length;
-    if (open > 0) {
-      const t = this.s.panel;
-      if (!(await confirm(this.app, { title: t.openSubtasksTitle, body: t.openSubtasksBody(open), ok: t.markDone, cancel: t.cancel }))) return;
-    }
-    await this.completeLine(task);
+    if (await this.confirmOpenSubtasks(task.subtasks)) await this.completeLine(task);
   }
 
-  /** Checks off a subtask from under its due task in the panel. */
-  completeSubtask(task: DueTask, sub: SubTask): Promise<void> {
-    return this.completeLine({ path: task.path, line: sub.line, raw: sub.raw });
+  /** True when there are no open subtasks, or when it is confirmed that the task is done anyway. */
+  private async confirmOpenSubtasks(subtasks: SubTask[]): Promise<boolean> {
+    const open = subtasks.filter((s) => !s.done).length;
+    if (open === 0) return true;
+    const t = this.s.panel;
+    return confirm(this.app, { title: t.openSubtasksTitle, body: t.openSubtasksBody(open), ok: t.markDone, cancel: t.cancel });
+  }
+
+  /** Checks off a subtask from under its due task or reminder in the panel. */
+  completeSubtask(host: SubtaskHost, sub: SubTask): Promise<void> {
+    return this.completeLine({ path: host.path, line: sub.line, raw: sub.raw });
+  }
+
+  /** A reminder as the panel shows its subtasks. */
+  reminderHost(r: Reminder): SubtaskHost {
+    return { path: this.remindersPath(), line: r.line, raw: r.raw, text: r.text, subtasks: r.subtasks };
   }
 
   /**
@@ -761,35 +776,42 @@ export default class Secretary extends Plugin {
     return ok;
   }
 
-  /** Whether a due task's subtasks are shown under it. */
-  subtasksShown(task: DueTask): boolean {
-    return this.openSubtasks.has(subtasksKey(task));
+  /** Whether the subtasks of a due task or reminder are shown under it. */
+  subtasksShown(host: SubtaskHost): boolean {
+    return this.openSubtasks.has(subtasksKey(host));
   }
 
-  /** Shows or hides a due task's subtasks, in the panel and the agenda alike. */
-  toggleSubtasks(task: DueTask): void {
-    const key = subtasksKey(task);
+  /** Shows or hides the subtasks of a due task or reminder, in the panel and the agenda alike. */
+  toggleSubtasks(host: SubtaskHost): void {
+    const key = subtasksKey(host);
     if (!this.openSubtasks.delete(key)) this.openSubtasks.add(key);
     this.shownKey = "";
     this.renderPanels();
   }
 
   /**
-   * Adds a subtask under a due task from the panel, typed in one line; its subtasks are then shown.
-   * Nothing is written if the task's line is no longer in its note as the panel read it.
+   * Adds a subtask under a due task or reminder from the panel, typed in one line; its subtasks
+   * are then shown. Nothing is written if its line is no longer in the note as the panel read it.
    */
-  promptSubtask(task: DueTask): void {
+  promptSubtask(host: SubtaskHost): void {
     const t = this.s.panel;
-    const options = { title: t.addSubtaskTitle, hint: task.text, placeholder: t.subtaskPlaceholder, submit: this.s.capture.submit };
+    const options = { title: t.addSubtaskTitle, hint: plainText(host.text), placeholder: t.subtaskPlaceholder, submit: this.s.capture.submit };
     new LineModal(this.app, options, async (text) => {
-      if (!(await this.rewriteLine(task.path, (content) => addSubtask(content, task.line, task.raw, text)))) {
+      if (!(await this.rewriteLine(host.path, (content) => addSubtask(content, host.line, host.raw, text)))) {
         new Notice(t.dueChanged, NOTICE_MS);
         return false;
       }
-      this.openSubtasks.add(subtasksKey(task));
+      this.openSubtasks.add(subtasksKey(host));
       await this.tick();
       return true;
     }).open();
+  }
+
+  /** Opens a note at a line: a subtask under a due task or reminder. */
+  async openLine(path: string, line: number): Promise<void> {
+    const file = this.app.vault.getAbstractFileByPath(path);
+    if (!(file instanceof TFile)) return;
+    await this.app.workspace.getLeaf(false).openFile(file, { eState: { line } });
   }
 
   /**
@@ -1015,9 +1037,9 @@ export default class Secretary extends Plugin {
   }
 }
 
-/** A due task, by its note and line text, so it stays open when lines above it move. */
-function subtasksKey(task: DueTask): string {
-  return `${task.path}|${task.raw}`;
+/** A due task or reminder, by its note and line text, so it stays open when lines above it move. */
+function subtasksKey(host: SubtaskHost): string {
+  return `${host.path}|${host.raw}`;
 }
 
 /** An entry for a reminder or inbox line just checked off. */

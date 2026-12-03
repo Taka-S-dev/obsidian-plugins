@@ -26,6 +26,17 @@ export interface SubTask {
   depth: number;
 }
 
+/** A line with subtasks under it, as the panel shows them: a due task or a reminder. */
+export interface SubtaskHost {
+  path: string;
+  line: number;
+  /** The line as it was read, without a trailing "\r". */
+  raw: string;
+  /** Its text, which may hold links. */
+  text: string;
+  subtasks: SubTask[];
+}
+
 export interface DueTask {
   path: string;
   /** Index of the line in the note (lines split on "\n"). */
@@ -87,7 +98,7 @@ function indentOf(line: string): number {
  * The task lines indented under the one at `at`, up to the first line that is not indented more.
  * Blank lines and other list items in between do not end them, as in a Markdown list.
  */
-function subtasksOf(lines: string[], at: number): SubTask[] {
+export function subtasksOf(lines: string[], at: number): SubTask[] {
   const base = indentOf(lines[at]);
   const out: SubTask[] = [];
   // The indents of the lines above, to tell how deep each one sits.
@@ -107,6 +118,21 @@ function subtasksOf(lines: string[], at: number): SubTask[] {
 }
 
 /**
+ * Index of the last line indented under the one at `at` (`at` itself when there is none). Blank
+ * lines between them belong to it; blank lines after the last one do not. Lines may end in "\r".
+ */
+export function lastLineUnder(lines: string[], at: number): number {
+  const base = indentOf(lines[at]);
+  let last = at;
+  for (let i = at + 1; i < lines.length; i++) {
+    if (lines[i].trim() === "") continue;
+    if (indentOf(lines[i]) <= base) break;
+    last = i;
+  }
+  return last;
+}
+
+/**
  * The note with a new open subtask added after the last line under the task, indented as its
  * other subtasks are (one level deeper than the task when it has none yet). The task is looked
  * for at its line, then anywhere, as it was read; null when it is no longer there.
@@ -116,15 +142,9 @@ export function addSubtask(content: string, line: number, raw: string, text: str
   const plain = (i: number) => lines[i].replace(/\r$/, "");
   const at = line < lines.length && plain(line) === raw ? line : lines.findIndex((_, i) => plain(i) === raw);
   if (at < 0) return null;
-  const base = indentOf(raw);
-  let last = at;
-  let childIndent: string | null = null;
-  for (let i = at + 1; i < lines.length; i++) {
-    if (plain(i).trim() === "") continue;
-    if (indentOf(plain(i)) <= base) break;
-    childIndent ??= plain(i).match(/^\s*/)![0];
-    last = i;
-  }
+  const last = lastLineUnder(lines, at);
+  const first = lines.slice(at + 1, last + 1).find((l) => l.trim() !== "");
+  const childIndent = first === undefined ? null : first.match(/^[ \t]*/)![0];
   const own = raw.match(/^\s*/)![0];
   const indent = childIndent ?? own + (own.includes("\t") ? "\t" : "    ");
   const eol = lines[at].endsWith("\r") ? "\r" : "";

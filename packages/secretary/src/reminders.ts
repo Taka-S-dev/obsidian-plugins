@@ -5,7 +5,10 @@
 //
 //   - [ ] 2026-11-20 15:00 Renew the car insurance
 //   - [x] 2026-11-19 09:30 Check the deadline        <- checked off by the plugin once announced
+//   - [ ] 2026-11-21 10:00 Pack for the trip
+//       - [ ] Charge the camera                       <- subtasks: task lines indented under it
 
+import { lastLineUnder, subtasksOf, type SubTask } from "./tasks.ts";
 import { hm, ymd } from "./time.ts";
 
 export interface Reminder {
@@ -17,6 +20,8 @@ export interface Reminder {
   time: string;
   text: string;
   done: boolean;
+  /** Open and done task lines under it; cancelled ones are left out. */
+  subtasks: SubTask[];
 }
 
 const LINE = /^\s*[-*+]\s+\[([ xX])\]\s+(\d{4})-(\d{2})-(\d{2})\s+(\d{1,2}):(\d{2})\s+(.+)$/;
@@ -28,13 +33,16 @@ function validDate(y: number, m: number, d: number): boolean {
 
 export function parseReminders(content: string): Reminder[] {
   const out: Reminder[] = [];
-  content.split("\n").forEach((rawLine, line) => {
-    const raw = rawLine.replace(/\r$/, "");
+  const lines = content.split("\n").map((l) => l.replace(/\r$/, ""));
+  lines.forEach((raw, line) => {
     const m = raw.match(LINE);
     if (!m) return;
     const [, mark, y, mo, d, h, mi, text] = m;
     if (!validDate(+y, +mo, +d) || +h > 23 || +mi > 59) return;
-    out.push({ line, raw, date: `${y}-${mo}-${d}`, time: `${h.padStart(2, "0")}:${mi}`, text: text.trim(), done: mark !== " " });
+    const done = mark !== " ";
+    // A done reminder's subtasks are not shown anywhere, so they are not read.
+    const subtasks = done ? [] : subtasksOf(lines, line);
+    out.push({ line, raw, date: `${y}-${mo}-${d}`, time: `${h.padStart(2, "0")}:${mi}`, text: text.trim(), done, subtasks });
   });
   return out;
 }
@@ -72,13 +80,17 @@ export function markDone(content: string, r: Reminder): string | null {
   return lines.join("\n");
 }
 
-/** Deletes the reminder's line. Null, leaving the note alone, when that line changed meanwhile. */
-export function removeReminder(content: string, r: Reminder): string | null {
+/**
+ * Deletes the reminder's line and the lines under it (its subtasks), which would otherwise end up
+ * under the reminder above. Returns the note and the lines taken out (without "\r"), so they can be
+ * put back; null, leaving the note alone, when that line changed meanwhile.
+ */
+export function removeReminder(content: string, r: Reminder): { content: string; removed: string[] } | null {
   const lines = content.split("\n");
   const current = lines[r.line];
   if (current === undefined || current.replace(/\r$/, "") !== r.raw) return null;
-  lines.splice(r.line, 1);
-  return lines.join("\n");
+  const removed = lines.splice(r.line, lastLineUnder(lines, r.line) - r.line + 1).map((l) => l.replace(/\r$/, ""));
+  return { content: lines.join("\n"), removed };
 }
 
 export type ReminderCheck =

@@ -93,6 +93,12 @@ export class ReminderAlert extends Modal {
     const row = this.listEl.createDiv({ cls: "secretary-alert-item" });
     this.times.set(r, row.createDiv({ cls: "secretary-alert-time", text: this.timeLabel(r) }));
     this.actions.renderText(row.createDiv({ cls: "secretary-alert-text" }), r.text);
+    // What is left to do under it, so the alert says it without opening the note.
+    const open = r.subtasks.filter((s) => !s.done);
+    if (open.length > 0) {
+      const list = row.createEl("ul", { cls: "secretary-alert-subtasks" });
+      for (const sub of open) this.actions.renderText(list.createEl("li"), sub.body);
+    }
     const buttons = row.createDiv({ cls: "secretary-alert-buttons" });
     const error = row.createDiv({ cls: "secretary-alert-error" });
     const all: ButtonComponent[] = [];

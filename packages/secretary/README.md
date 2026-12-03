@@ -98,6 +98,7 @@ Move-Item (Join-Path $dir ".$name.tmp") (Join-Path $dir $name)
 
 - [ ] 2026-11-20 15:00 Renew the car insurance
 - [ ] 2026-11-21 09:30 Check the filing deadline
+    - [ ] Gather the forms
 - [x] 2026-11-19 17:00 Already announced
 ```
 
@@ -105,6 +106,7 @@ Move-Item (Join-Path $dir ".$name.tmp") (Join-Path $dir $name)
 - One line per reminder. Only lines shaped `- [ ] YYYY-MM-DD HH:MM text` are read; lines without a date, or with an impossible date or time, are ignored. Lines can be added by hand too.
 - When it is due, the reminder shows in the alert (see above) and stays unchecked until it is dealt with: **Done**, in the alert or later in the panel, turns its `[ ]` into `[x]`, and moving it later rewrites its date and time. If the line differs from when it was read (edited or moved meanwhile), it is left alone and the alert says so.
 - Reminders whose time passed while Obsidian was closed are announced when it opens, marked with their original date and time.
+- Task lines indented under a reminder are its subtasks, shown in the panel as a due task's are: "1/3" after its text lists them, and **Add a subtask…** in its right-click menu writes one. The alert lists the ones not done yet under the reminder's text. Marking a reminder done in the panel while subtasks are open asks first, and deleting it deletes them with it (Undo puts them all back).
 - To cancel one, delete the line or check it off.
 
 ## Inbox note

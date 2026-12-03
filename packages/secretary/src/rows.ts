@@ -1,7 +1,7 @@
 // Rows for a reminder and a due task, shared by the side panel and the agenda, so both act alike.
 import { Menu, setIcon, setTooltip } from "obsidian";
 import type { Reminder } from "./reminders.ts";
-import { addDays, progress, type DueTask } from "./tasks.ts";
+import { addDays, progress, type DueTask, type SubtaskHost } from "./tasks.ts";
 import type Secretary from "./main";
 
 /**
@@ -15,19 +15,7 @@ export function dueRow(plugin: Secretary, body: HTMLElement, task: DueTask, tag:
   const text = row.createDiv({ cls: "secretary-reminder-text" });
   text.createSpan({ cls: warn ? "secretary-time secretary-warning" : "secretary-time", text: tag });
   plugin.links.render(text.createSpan(), task.body);
-  const shown = task.subtasks.length > 0 && plugin.subtasksShown(task);
-  if (task.subtasks.length > 0) {
-    const { done, total } = progress(task.subtasks);
-    const chip = text.createSpan({ cls: ["secretary-subtask-count", ...(done === total ? ["is-complete"] : [])] });
-    setIcon(chip.createSpan({ cls: "secretary-fold-icon" }), shown ? "chevron-down" : "chevron-right");
-    chip.createSpan({ text: t.subtasks(done, total) });
-    chip.setAttr("aria-expanded", String(shown));
-    setTooltip(chip, t.subtasksTip(done, total));
-    chip.addEventListener("click", (event) => {
-      event.stopPropagation();
-      plugin.toggleSubtasks(task);
-    });
-  }
+  const shown = subtaskChip(plugin, text, task);
   row.setAttr("title", `${task.due}  ${task.path}`);
   row.addEventListener("click", () => void plugin.openTask(task));
   row.addEventListener("contextmenu", (event) => {
@@ -53,33 +41,55 @@ export function dueRow(plugin: Secretary, body: HTMLElement, task: DueTask, tag:
 }
 
 /**
- * The subtasks under a due task, indented as in the note. Open ones can be checked off; done ones
- * are struck through. A click opens the line in the note. The last line adds another.
+ * "1/3" after the text of a due task or reminder with subtasks; a click shows or hides them.
+ * Returns whether they are shown.
  */
-function subtaskRows(plugin: Secretary, body: HTMLElement, task: DueTask): void {
+function subtaskChip(plugin: Secretary, text: HTMLElement, host: SubtaskHost): boolean {
+  if (host.subtasks.length === 0) return false;
+  const t = plugin.s.panel;
+  const shown = plugin.subtasksShown(host);
+  const { done, total } = progress(host.subtasks);
+  const chip = text.createSpan({ cls: ["secretary-subtask-count", ...(done === total ? ["is-complete"] : [])] });
+  setIcon(chip.createSpan({ cls: "secretary-fold-icon" }), shown ? "chevron-down" : "chevron-right");
+  chip.createSpan({ text: t.subtasks(done, total) });
+  chip.setAttr("aria-expanded", String(shown));
+  setTooltip(chip, t.subtasksTip(done, total));
+  chip.addEventListener("click", (event) => {
+    event.stopPropagation();
+    plugin.toggleSubtasks(host);
+  });
+  return shown;
+}
+
+/**
+ * The subtasks under a due task or reminder, indented as in the note. Open ones can be checked
+ * off; done ones are struck through. A click opens the line in the note. The last line adds another.
+ */
+function subtaskRows(plugin: Secretary, body: HTMLElement, host: SubtaskHost): void {
   const t = plugin.s.panel;
   const list = body.createDiv({ cls: "secretary-fold-body secretary-subtasks" });
-  for (const sub of task.subtasks) {
+  for (const sub of host.subtasks) {
     const row = list.createDiv({ cls: ["secretary-row", "secretary-clickable", "secretary-reminder", ...(sub.done ? ["secretary-done"] : [])] });
     row.style.setProperty("--secretary-depth", String(sub.depth - 1));
     plugin.links.render(row.createDiv({ cls: "secretary-reminder-text" }), sub.body);
-    row.addEventListener("click", () => void plugin.openTask({ ...task, line: sub.line }));
+    row.addEventListener("click", () => void plugin.openLine(host.path, sub.line));
     if (!sub.done) {
       row.createEl("button", { text: t.done }).addEventListener("click", (event) => {
         event.stopPropagation();
-        void plugin.completeSubtask(task, sub);
+        void plugin.completeSubtask(host, sub);
       });
     }
   }
   const add = list.createDiv({ cls: "secretary-note secretary-clickable secretary-fold" });
   setIcon(add.createSpan({ cls: "secretary-fold-icon" }), "plus");
   add.createSpan({ text: t.addSubtaskTitle });
-  add.addEventListener("click", () => plugin.promptSubtask(task));
+  add.addEventListener("click", () => plugin.promptSubtask(host));
 }
 
 /**
  * A reminder, after its time (and "overdue" once passed). Clicking it edits its date, time and
- * text; Ctrl+click, or its menu, opens its line in the note. Done checks it off.
+ * text; Ctrl+click, or its menu, opens its line in the note. Done checks it off. Its subtasks are
+ * shown as a due task's are.
  */
 export function reminderRow(plugin: Secretary, body: HTMLElement, r: Reminder, when: string, passed: boolean): void {
   const t = plugin.s.panel;
@@ -88,6 +98,8 @@ export function reminderRow(plugin: Secretary, body: HTMLElement, r: Reminder, w
   if (passed) text.createSpan({ cls: "secretary-time secretary-warning", text: t.overdueTag });
   text.createSpan({ cls: "secretary-time", text: when });
   plugin.links.render(text.createSpan(), r.text);
+  const host = plugin.reminderHost(r);
+  const shown = subtaskChip(plugin, text, host);
   row.addEventListener("click", (event) => {
     if (event.ctrlKey || event.metaKey) void plugin.openReminder(r);
     else plugin.editReminder(r);
@@ -98,6 +110,7 @@ export function reminderRow(plugin: Secretary, body: HTMLElement, r: Reminder, w
     menu.addItem((i) => i.setTitle(t.edit).setIcon("pencil").onClick(() => plugin.editReminder(r)));
     menu.addItem((i) => i.setTitle(t.openLine).setIcon("file-text").onClick(() => void plugin.openReminder(r)));
     menu.addItem((i) => i.setTitle(t.done).setIcon("check").onClick(() => void plugin.completeReminder(r)));
+    menu.addItem((i) => i.setTitle(t.addSubtask).setIcon("list-plus").onClick(() => plugin.promptSubtask(host)));
     menu.addSeparator();
     menu.addItem((i) => i.setTitle(t.delete).setIcon("trash-2").setWarning(true).onClick(() => void plugin.deleteReminder(r)));
     menu.showAtMouseEvent(event);
@@ -106,4 +119,5 @@ export function reminderRow(plugin: Secretary, body: HTMLElement, r: Reminder, w
     event.stopPropagation();
     void plugin.completeReminder(r);
   });
+  if (shown) subtaskRows(plugin, body, host);
 }

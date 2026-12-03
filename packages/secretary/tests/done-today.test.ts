@@ -53,7 +53,7 @@ test("the panel shows an entry without its checkbox, and without the date when i
 test("a deleted line goes back where it was, with the note's line ending", () => {
   const note = ["# Reminders", "- [ ] 2026-11-24 09:00 Call the dentist", "- [ ] 2026-11-24 12:00 Lunch", ""].join("\r\n");
   const [first] = parseReminders(note);
-  const after = removeReminder(note, first)!;
+  const after = removeReminder(note, first)!.content;
   assert.equal(after, ["# Reminders", "- [ ] 2026-11-24 12:00 Lunch", ""].join("\r\n"));
   assert.equal(insertLine(after, first.line, first.raw), note);
   // The note changed meanwhile: the line still goes back, at the end at the latest.
