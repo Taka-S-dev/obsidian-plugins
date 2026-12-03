@@ -737,9 +737,9 @@
 
 /* "1/3" after a due task: how many of its subtasks are done; a click shows them under it. */
 .secretary-subtask-count {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--size-2-1);
+  /* Inline text, so it wraps with the text's last characters instead of starting a line alone. */
+  display: inline;
+  white-space: nowrap;
   margin-left: var(--size-4-2);
   color: var(--text-muted);
   font-size: var(--font-ui-smaller);

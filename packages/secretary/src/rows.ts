@@ -19,6 +19,7 @@ export function dueRow(plugin: Secretary, body: HTMLElement, task: DueTask, tag:
   plugin.links.render(text.createSpan(), task.body);
   if (task.remindAt) {
     const at = task.remindAt;
+    glue(text);
     text.createSpan({ cls: "secretary-due-by", text: t.remindAtTag(at.date === today ? at.time : `${shortDate(at.date, today)} ${at.time}`) });
   }
   const shown = subtaskChip(plugin, text, task);
@@ -48,17 +49,27 @@ export function dueRow(plugin: Secretary, body: HTMLElement, task: DueTask, tag:
 }
 
 /**
+ * Keeps what comes next (a "1/3" or "due 12/31" label) on the line of the text's last characters.
+ * Japanese text may break between any two characters, so without it a label could start a line
+ * of its own and look like another item. U+2060 WORD JOINER allows no break on either side.
+ */
+function glue(el: HTMLElement): void {
+  el.appendText("\u2060");
+}
+
+/**
  * "1/3" after the text of a due task or reminder with subtasks; a click shows or hides them.
  * Returns whether they are shown.
  */
 function subtaskChip(plugin: Secretary, text: HTMLElement, host: SubtaskHost): boolean {
   if (host.subtasks.length === 0) return false;
+  glue(text);
   const t = plugin.s.panel;
   const shown = plugin.subtasksShown(host);
   const { done, total } = progress(host.subtasks);
+  // Characters, not an icon: an icon is a box the line may break before, whatever glue() says.
   const chip = text.createSpan({ cls: ["secretary-subtask-count", ...(done === total ? ["is-complete"] : [])] });
-  setIcon(chip.createSpan({ cls: "secretary-fold-icon" }), shown ? "chevron-down" : "chevron-right");
-  chip.createSpan({ text: t.subtasks(done, total) });
+  chip.setText(`${shown ? "▾" : "▸"} ${t.subtasks(done, total)}`);
   chip.setAttr("aria-expanded", String(shown));
   setTooltip(chip, t.subtasksTip(done, total));
   chip.addEventListener("click", (event) => {
@@ -117,15 +128,16 @@ export function reminderRow(plugin: Secretary, body: HTMLElement, r: Reminder, w
   plugin.links.render(text.createSpan(), r.text);
   if (r.due) {
     const today = ymd(new Date());
+    glue(text);
     text.createSpan({ cls: r.due < today ? "secretary-due-by secretary-warning" : "secretary-due-by", text: t.dueBy(shortDate(r.due, today)) });
   }
   const host = plugin.reminderHost(r);
   const shown = subtaskChip(plugin, text, host);
   if (r.attachments.length > 0) {
     // How many files are attached; a click opens the reminder, where they are listed.
+    glue(text);
     const chip = text.createSpan({ cls: "secretary-subtask-count secretary-attachment-count" });
-    setIcon(chip.createSpan({ cls: "secretary-fold-icon" }), "paperclip");
-    chip.createSpan({ text: String(r.attachments.length) });
+    chip.setText(`\u{1F4CE} ${r.attachments.length}`);
     setTooltip(chip, t.attachmentsTip(r.attachments.length));
     chip.addEventListener("click", (event) => {
       event.stopPropagation();
