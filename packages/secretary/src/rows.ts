@@ -6,7 +6,8 @@ import type Secretary from "./main";
 
 /**
  * A due task: its tag (days overdue, today, tomorrow, or the date) and text, with its links. A
- * click opens its line; Done, or its menu, checks it off, and the menu also moves its due date. With subtasks, "1/3" after the text shows them under the row.
+ * click opens its line; Done, or its menu, checks it off, and the menu also moves its due date or
+ * sets a reminder for it. With subtasks, "1/3" after the text shows them under the row.
  */
 export function dueRow(plugin: Secretary, body: HTMLElement, task: DueTask, tag: string, warn: boolean, today: string): void {
   const t = plugin.s.panel;
@@ -39,6 +40,8 @@ export function dueRow(plugin: Secretary, body: HTMLElement, task: DueTask, tag:
     if (task.due !== tomorrow) menu.addItem((i) => i.setTitle(t.toTomorrow).setIcon("calendar-plus").onClick(() => void plugin.moveTask(task, tomorrow)));
     menu.addItem((i) => i.setTitle(t.toNextWeek).setIcon("calendar-range").onClick(() => void plugin.moveTask(task, addDays(today, 7))));
     menu.addItem((i) => i.setTitle(t.pickDate).setIcon("calendar").onClick(() => plugin.pickTaskDate(task)));
+    menu.addSeparator();
+    menu.addItem((i) => i.setTitle(t.remindTask).setIcon("alarm-clock").onClick(() => plugin.remindTask(task)));
     menu.showAtMouseEvent(event);
   });
   row.createEl("button", { text: t.done }).addEventListener("click", (event) => {

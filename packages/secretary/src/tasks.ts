@@ -111,6 +111,14 @@ export function progress(subtasks: SubTask[]): { done: number; total: number } {
   return { done: subtasks.filter((s) => s.done).length, total: subtasks.length };
 }
 
+/**
+ * A reminder's text for a due task: the task's text and a link to its note, so the alert leads
+ * back to it. The link is left off when the text already links to that note.
+ */
+export function reminderTextFor(task: DueTask, link: string): string {
+  return task.body.includes(link) ? task.body : `${task.body} ${link}`;
+}
+
 /** A task's text up to the Tasks fields. */
 function beforeFields(body: string): string {
   const cut = body.search(FIELDS);

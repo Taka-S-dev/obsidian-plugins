@@ -28,7 +28,7 @@ import type { QueueMessage } from "./queue.ts";
 import { dueReminders, formatReminder, later, markDone, parseReminders, removeReminder, reschedule, tomorrowAt, type Reminder } from "./reminders.ts";
 import { DEFAULT_SETTINGS, mergeSettings, SecretarySettingTab, type SecretarySettings } from "./settings.ts";
 import { defaultQueueDir, ensureQueueDir, listMessages, messageKey, readMessage, rejectMessage, removeMessage } from "./spool.ts";
-import { checkTask, parseDueTasks, setDue, type DueTask, type SubTask } from "./tasks.ts";
+import { checkTask, parseDueTasks, reminderTextFor, setDue, type DueTask, type SubTask } from "./tasks.ts";
 import { confirm } from "./confirm-modal.ts";
 import { DateModal } from "./date-modal.ts";
 import { AGENDA_VIEW, AgendaView } from "./agenda-view.ts";
@@ -772,6 +772,29 @@ export default class Secretary extends Plugin {
     if (!this.openSubtasks.delete(key)) this.openSubtasks.add(key);
     this.shownKey = "";
     this.renderPanels();
+  }
+
+  /**
+   * Sets a reminder for a due task: the reminder modal opens with its text, a link to its note and
+   * its due date (today for an overdue one). The reminder is an ordinary one in the reminders note.
+   */
+  remindTask(task: DueTask): void {
+    const c = this.s.capture;
+    const file = this.app.vault.getAbstractFileByPath(task.path);
+    const link = file instanceof TFile ? `[[${this.app.metadataCache.fileToLinktext(file, this.remindersPath())}]]` : "";
+    const today = ymd(new Date());
+    const start = { title: c.fromTaskTitle, text: link ? reminderTextFor(task, link) : task.body, date: task.due < today ? today : task.due, time: "" };
+    new ReminderModal(
+      this.app,
+      c,
+      async (date, time, text) => {
+        const ok = await this.appendLine(this.remindersPath(), this.s.remindersHeader, formatReminder(date, time, text));
+        if (ok) new Notice(c.reminderAdded(date, time, text));
+        await this.tick();
+        return ok;
+      },
+      start,
+    ).open();
   }
 
   /** Opens the note of a due task at its line. */

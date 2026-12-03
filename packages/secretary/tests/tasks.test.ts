@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { evaluate } from "../src/checks.ts";
 import { STRINGS } from "../src/i18n.ts";
-import { classifyDue, parseDueTasks, plainLinks, progress } from "../src/tasks.ts";
+import { classifyDue, parseDueTasks, plainLinks, progress, reminderTextFor } from "../src/tasks.ts";
 
 const note = [
   "# ToDo",
@@ -155,3 +155,9 @@ test("a due task without indented task lines has no subtasks", () => {
   assert.deepEqual(task.subtasks, []);
 });
 
+test("a reminder for a due task links to its note unless the text already does", () => {
+  const [task] = parseDueTasks("- [ ] Renew the passport 📅 2026-12-10", "Errands.md");
+  assert.equal(reminderTextFor(task, "[[Errands]]"), "Renew the passport [[Errands]]");
+  const [linked] = parseDueTasks("- [ ] Read [[Errands]] again 📅 2026-12-10", "Errands.md");
+  assert.equal(reminderTextFor(linked, "[[Errands]]"), "Read [[Errands]] again");
+});
