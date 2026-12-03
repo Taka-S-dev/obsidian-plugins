@@ -1,8 +1,9 @@
-import { App, Modal, Setting } from "obsidian";
+import { App, Modal, Setting, setIcon, setTooltip } from "obsidian";
 import { linkOnPaste } from "./paste-link.ts";
 import { attachTimePicker } from "./time-picker.ts";
 import { checkReminder, daysFrom, parseReminderInput } from "./reminders.ts";
 import type { Strings } from "./i18n.ts";
+import type { SubTask } from "./tasks.ts";
 import { ymd } from "./time.ts";
 
 /**
@@ -17,6 +18,21 @@ export interface ReminderModalStart {
   text: string;
   date: string;
   time: string;
+  /** For an existing reminder: its subtasks, listed under the fields and changed in place. */
+  subtasks?: SubtaskEditor;
+}
+
+/**
+ * The subtasks of the reminder being edited. Each change is written to the note at once, as a list
+ * of steps is in a to-do app; the list is then read again from the note.
+ */
+export interface SubtaskEditor {
+  /** Writes a subtask's text with its links. */
+  render(el: HTMLElement, text: string): void;
+  load(): Promise<SubTask[]>;
+  setDone(sub: SubTask, done: boolean): Promise<boolean>;
+  remove(sub: SubTask): Promise<boolean>;
+  add(text: string): Promise<boolean>;
 }
 
 export class ReminderModal extends Modal {
@@ -56,6 +72,7 @@ export class ReminderModal extends Modal {
       this.closePicker = attachTimePicker(this.app, timeEl, c.pickTime, this.scope);
     });
     const preview = this.contentEl.createDiv({ cls: "secretary-line-preview" });
+    if (this.start?.subtasks) this.subtaskSection(this.start.subtasks);
     const button = this.contentEl.createDiv({ cls: "modal-button-container" }).createEl("button", { cls: "mod-cta", text: this.start?.submit ?? c.submit });
 
     const check = () => checkReminder(textEl.value, dateEl.value, timeEl.value, new Date());
@@ -106,6 +123,58 @@ export class ReminderModal extends Modal {
     button.addEventListener("click", submit);
     update();
     window.setTimeout(() => textEl.focus(), 0);
+  }
+
+  /** The subtasks, each with a checkbox and a delete button, and a field that adds one on Enter. */
+  private subtaskSection(editor: SubtaskEditor): void {
+    const c = this.s;
+    const section = this.contentEl.createDiv({ cls: "secretary-modal-subtasks" });
+    const head = section.createDiv({ cls: "secretary-modal-subtasks-head" });
+    head.createSpan({ text: c.subtasksHeading });
+    head.createSpan({ cls: "secretary-modal-subtasks-note", text: c.subtasksNote });
+    const list = section.createDiv();
+    const input = section.createEl("input", { type: "text", cls: "secretary-modal-subtask-add", placeholder: c.subtaskAdd });
+    linkOnPaste(input);
+    let busy = false;
+    // One change at a time: each one moves the lines below it, so the next waits for the list read again.
+    const run = async (act: () => Promise<boolean>) => {
+      if (busy) return;
+      busy = true;
+      try {
+        await act();
+      } finally {
+        await draw();
+        busy = false;
+      }
+    };
+    const draw = async () => {
+      const subtasks = await editor.load();
+      list.empty();
+      for (const sub of subtasks) {
+        const row = list.createDiv({ cls: ["secretary-modal-subtask", ...(sub.done ? ["secretary-done"] : [])] });
+        row.style.setProperty("--secretary-depth", String(sub.depth - 1));
+        const box = row.createEl("input", { type: "checkbox", cls: "task-list-item-checkbox" });
+        box.checked = sub.done;
+        box.addEventListener("change", () => void run(() => editor.setDone(sub, box.checked)));
+        editor.render(row.createSpan({ cls: "secretary-modal-subtask-text" }), sub.body);
+        const del = row.createDiv({ cls: "clickable-icon secretary-modal-subtask-delete" });
+        setIcon(del, "x");
+        setTooltip(del, c.subtaskDelete);
+        del.addEventListener("click", () => void run(() => editor.remove(sub)));
+      }
+    };
+    input.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" || e.isComposing) return;
+      e.preventDefault();
+      const text = input.value.trim();
+      if (text === "") return;
+      void run(async () => {
+        const ok = await editor.add(text);
+        if (ok) input.value = "";
+        return ok;
+      });
+    });
+    void draw();
   }
 
   onClose(): void {

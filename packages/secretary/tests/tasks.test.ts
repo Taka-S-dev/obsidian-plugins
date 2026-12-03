@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { evaluate } from "../src/checks.ts";
 import { STRINGS } from "../src/i18n.ts";
-import { addSubtask, classifyDue, parseDueTasks, plainLinks, progress, reminderTextFor, removeBlock } from "../src/tasks.ts";
+import { addSubtask, classifyDue, parseDueTasks, plainLinks, progress, reminderTextFor, removeBlock, uncheckTask } from "../src/tasks.ts";
 
 const note = [
   "# ToDo",
@@ -184,4 +184,10 @@ test("a subtask is deleted with the lines under it", () => {
   assert.deepEqual(out.removed, ["  - [ ] Tickets", "    - [ ] Seats"]);
   assert.equal(out.content, ["- [ ] Trip 📅 2026-12-10", "  - [ ] Bags", ""].join("\r\n"));
   assert.equal(removeBlock(note, tickets.line, "  - [ ] Other"), null);
+});
+
+test("a done task line is opened again without its done date", () => {
+  assert.equal(uncheckTask("    - [x] Tickets ✅ 2026-12-03"), "    - [ ] Tickets");
+  assert.equal(uncheckTask("- [X] Seats ⏫ ✅ 2026-12-03 🔁 every week"), "- [ ] Seats ⏫ 🔁 every week");
+  assert.equal(uncheckTask("- [ ] Bags"), null);
 });

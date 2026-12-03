@@ -227,6 +227,16 @@ export function checkTask(raw: string): string | null {
 }
 
 /**
+ * A done task line opened again where the Tasks plugin is not there to do it: the checkbox is
+ * cleared and its done date (✅) dropped. Null for a line that is not a done task.
+ */
+export function uncheckTask(raw: string): string | null {
+  const m = raw.match(TASK);
+  if (!m || (m[1] !== "x" && m[1] !== "X")) return null;
+  return raw.replace(/\[[xX]\]/, "[ ]").replace(/\s*✅️?\s*\d{4}-\d{2}-\d{2}/u, "");
+}
+
+/**
  * `[text](url)` and `![alt](url)`. The text may hold escaped brackets or one level of balanced
  * ones, as CommonMark allows; the url may be in <...>.
  */

@@ -20,7 +20,7 @@ import { appendEntry, checkItem, editItem, folderOf, formatEntry, inboxItems, op
 import { LineModal } from "./line-modal.ts";
 import { plainText } from "./links.ts";
 import { LinkOpener } from "./open-link.ts";
-import { ReminderModal } from "./reminder-modal.ts";
+import { ReminderModal, type SubtaskEditor } from "./reminder-modal.ts";
 import { ReminderAlert } from "./reminder-alert.ts";
 import { beep, bringToFront } from "./attention.ts";
 import { PANEL_VIEW, SecretaryPanel } from "./panel.ts";
@@ -28,7 +28,7 @@ import type { QueueMessage } from "./queue.ts";
 import { dueReminders, formatReminder, later, markDone, parseReminders, removeReminder, reschedule, tomorrowAt, type Reminder } from "./reminders.ts";
 import { DEFAULT_SETTINGS, mergeSettings, SecretarySettingTab, type SecretarySettings } from "./settings.ts";
 import { defaultQueueDir, ensureQueueDir, listMessages, messageKey, readMessage, rejectMessage, removeMessage } from "./spool.ts";
-import { addSubtask, checkTask, removeBlock, parseDueTasks, reminderTextFor, setDue, type DueTask, type SubTask, type SubtaskHost } from "./tasks.ts";
+import { addSubtask, checkTask, removeBlock, uncheckTask, parseDueTasks, reminderTextFor, setDue, type DueTask, type SubTask, type SubtaskHost } from "./tasks.ts";
 import { confirm } from "./confirm-modal.ts";
 import { DateModal } from "./date-modal.ts";
 import { AGENDA_VIEW, AgendaView } from "./agenda-view.ts";
@@ -474,7 +474,20 @@ export default class Secretary extends Plugin {
   /** Changes a reminder's date, time or text from the panel, in the reminder modal. */
   editReminder(r: Reminder): void {
     const c = this.s.capture;
-    const start = { title: c.editTitle, submit: c.save, text: r.text, date: r.date, time: r.time };
+    const host = this.reminderHost(r);
+    // Subtasks are written as soon as they are changed; Save covers the text, date and time only.
+    const subtasks: SubtaskEditor = {
+      render: (el, text) => this.links.render(el, text),
+      load: async () => {
+        const list = parseReminders((await this.readNote(host.path)) ?? "");
+        const now = list.find((x) => x.line === r.line && x.raw === r.raw) ?? list.find((x) => x.raw === r.raw);
+        return now?.subtasks ?? [];
+      },
+      setDone: (sub, done) => (done ? this.completeLine({ path: host.path, line: sub.line, raw: sub.raw }) : this.reopenLine({ path: host.path, line: sub.line, raw: sub.raw })),
+      remove: (sub) => this.deleteSubtask(host, sub),
+      add: (text) => this.addSubtaskTo(host, text),
+    };
+    const start = { title: c.editTitle, submit: c.save, text: r.text, date: r.date, time: r.time, subtasks };
     new ReminderModal(
       this.app,
       c,
@@ -696,15 +709,15 @@ export default class Secretary extends Plugin {
   }
 
   /** Checks off a subtask from under its due task or reminder in the panel. */
-  completeSubtask(host: SubtaskHost, sub: SubTask): Promise<void> {
-    return this.completeLine({ path: host.path, line: sub.line, raw: sub.raw });
+  async completeSubtask(host: SubtaskHost, sub: SubTask): Promise<void> {
+    await this.completeLine({ path: host.path, line: sub.line, raw: sub.raw });
   }
 
   /**
    * Deletes a subtask, with the lines under it, from the panel's menu; Undo in the notice puts them
    * back. Nothing is deleted if its line changed meanwhile.
    */
-  async deleteSubtask(host: SubtaskHost, sub: SubTask): Promise<void> {
+  async deleteSubtask(host: SubtaskHost, sub: SubTask): Promise<boolean> {
     let removed: string[] = [];
     await this.rewriteLine(host.path, (content) => {
       const out = removeBlock(content, sub.line, sub.raw);
@@ -714,6 +727,7 @@ export default class Secretary extends Plugin {
     if (removed.length > 0) this.offerRestore(host.path, sub.line, removed);
     else new Notice(this.s.panel.dueChanged, NOTICE_MS);
     await this.tick();
+    return removed.length > 0;
   }
 
   /** A reminder as the panel shows its subtasks. */
@@ -726,7 +740,7 @@ export default class Secretary extends Plugin {
    * repeating task's next one are written as it writes them; otherwise only the checkbox changes.
    * Nothing is written if the line is no longer as the panel read it.
    */
-  private async completeLine(task: { path: string; line: number; raw: string }): Promise<void> {
+  private async completeLine(task: { path: string; line: number; raw: string }): Promise<boolean> {
     const file = this.app.vault.getAbstractFileByPath(task.path);
     let after: string | null = null;
     if (file instanceof TFile) {
@@ -747,6 +761,20 @@ export default class Secretary extends Plugin {
     if (line !== null) await this.recordDone({ kind: "due", line, date: ymd(new Date()), path: task.path, before: task.raw });
     else new Notice(this.s.panel.dueChanged, NOTICE_MS);
     await this.tick();
+    return line !== null;
+  }
+
+  /**
+   * Opens a done subtask again, as the Tasks plugin does when it is there (its done date goes);
+   * otherwise the checkbox is cleared and the ✅ date dropped. Nothing is written if the line changed.
+   */
+  private async reopenLine(task: { path: string; line: number; raw: string }): Promise<boolean> {
+    const toggle = tasksToggle(this.app);
+    const line = toggle ? toggle(task.raw, task.path).replace(/\r/g, "") : uncheckTask(task.raw);
+    const ok = line !== null && !line.includes("\n") && line !== task.raw && (await this.rewriteLine(task.path, (content) => replaceLine(content, task.line, task.raw, line)));
+    if (!ok) new Notice(this.s.panel.dueChanged, NOTICE_MS);
+    await this.tick();
+    return ok;
   }
 
   /**
@@ -812,15 +840,18 @@ export default class Secretary extends Plugin {
   promptSubtask(host: SubtaskHost): void {
     const t = this.s.panel;
     const options = { title: t.addSubtaskTitle, hint: plainText(host.text), placeholder: t.subtaskPlaceholder, submit: this.s.capture.submit };
-    new LineModal(this.app, options, async (text) => {
-      if (!(await this.rewriteLine(host.path, (content) => addSubtask(content, host.line, host.raw, text)))) {
-        new Notice(t.dueChanged, NOTICE_MS);
-        return false;
-      }
-      this.openSubtasks.add(subtasksKey(host));
-      await this.tick();
-      return true;
-    }).open();
+    new LineModal(this.app, options, (text) => this.addSubtaskTo(host, text)).open();
+  }
+
+  /** Writes a new subtask under a due task or reminder, and shows its subtasks in the panel. */
+  private async addSubtaskTo(host: SubtaskHost, text: string): Promise<boolean> {
+    if (!(await this.rewriteLine(host.path, (content) => addSubtask(content, host.line, host.raw, text)))) {
+      new Notice(this.s.panel.dueChanged, NOTICE_MS);
+      return false;
+    }
+    this.openSubtasks.add(subtasksKey(host));
+    await this.tick();
+    return true;
   }
 
   /** Opens a note at a line: a subtask under a due task or reminder. */

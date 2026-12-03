@@ -42,6 +42,62 @@
   overflow-wrap: anywhere;
 }
 
+/* The subtasks in the reminder's edit dialog, changed in place. */
+.secretary-modal-subtasks {
+  margin-top: var(--size-4-3);
+  padding-top: var(--size-4-3);
+  border-top: 1px solid var(--background-modifier-border);
+}
+
+.secretary-modal-subtasks-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--size-4-2);
+  margin-bottom: var(--size-4-1);
+}
+
+.secretary-modal-subtasks-note {
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+}
+
+.secretary-modal-subtask {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+  padding: var(--size-2-1) 0;
+  padding-left: calc(var(--secretary-depth, 0) * var(--size-4-6));
+}
+
+.secretary-modal-subtask .task-list-item-checkbox {
+  margin: 0;
+  flex: none;
+}
+
+.secretary-modal-subtask-text {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.secretary-modal-subtask.secretary-done .secretary-modal-subtask-text {
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+
+.secretary-modal-subtask-delete {
+  visibility: hidden;
+}
+
+.secretary-modal-subtask:hover .secretary-modal-subtask-delete,
+.secretary-modal-subtask-delete:focus-visible {
+  visibility: visible;
+}
+
+.secretary-modal-subtask-add {
+  width: 100%;
+  margin-top: var(--size-4-1);
+}
+
 /* The subtasks of a reminder still to do, under its text in the alert. */
 .secretary-alert-subtasks {
   margin: calc(-1 * var(--size-2-2)) 0 var(--size-4-2);
