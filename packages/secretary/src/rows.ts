@@ -110,6 +110,17 @@ export function reminderRow(plugin: Secretary, body: HTMLElement, r: Reminder, w
   plugin.links.render(text.createSpan(), r.text);
   const host = plugin.reminderHost(r);
   const shown = subtaskChip(plugin, text, host);
+  if (r.attachments.length > 0) {
+    // How many files are attached; a click opens the reminder, where they are listed.
+    const chip = text.createSpan({ cls: "secretary-subtask-count secretary-attachment-count" });
+    setIcon(chip.createSpan({ cls: "secretary-fold-icon" }), "paperclip");
+    chip.createSpan({ text: String(r.attachments.length) });
+    setTooltip(chip, t.attachmentsTip(r.attachments.length));
+    chip.addEventListener("click", (event) => {
+      event.stopPropagation();
+      plugin.editReminder(r);
+    });
+  }
   row.addEventListener("click", (event) => {
     if (event.ctrlKey || event.metaKey) void plugin.openReminder(r);
     else plugin.editReminder(r);

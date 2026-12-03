@@ -1,5 +1,5 @@
 import { watch, type FSWatcher } from "node:fs";
-import { getLanguage, normalizePath, Notice, Plugin, TAbstractFile, TFile } from "obsidian";
+import { FileSystemAdapter, getLanguage, normalizePath, Notice, Plugin, setTooltip, TAbstractFile, TFile } from "obsidian";
 import {
   addBulletin,
   dismiss,
@@ -20,7 +20,7 @@ import { appendEntry, checkItem, editItem, folderOf, formatEntry, inboxItems, op
 import { LineModal } from "./line-modal.ts";
 import { plainText } from "./links.ts";
 import { LinkOpener } from "./open-link.ts";
-import { ReminderModal, type SubtaskEditor } from "./reminder-modal.ts";
+import { ReminderModal, type AttachmentEditor, type SubtaskEditor } from "./reminder-modal.ts";
 import { ReminderAlert } from "./reminder-alert.ts";
 import { beep, bringToFront } from "./attention.ts";
 import { PANEL_VIEW, SecretaryPanel } from "./panel.ts";
@@ -28,11 +28,12 @@ import type { QueueMessage } from "./queue.ts";
 import { dueReminders, formatReminder, later, markDone, parseReminders, removeReminder, reschedule, tomorrowAt, type Reminder } from "./reminders.ts";
 import { DEFAULT_SETTINGS, mergeSettings, SecretarySettingTab, type SecretarySettings } from "./settings.ts";
 import { defaultQueueDir, ensureQueueDir, listMessages, messageKey, readMessage, rejectMessage, removeMessage } from "./spool.ts";
-import { addSubtask, checkTask, removeBlock, uncheckTask, parseDueTasks, reminderTextFor, setDue, type DueTask, type SubTask, type SubtaskHost } from "./tasks.ts";
+import { addSubtask, addUnder, checkTask, removeBlock, uncheckTask, parseDueTasks, reminderTextFor, setDue, type DueTask, type SubTask, type SubtaskHost } from "./tasks.ts";
 import { confirm } from "./confirm-modal.ts";
 import { DateModal } from "./date-modal.ts";
 import { AGENDA_VIEW, AgendaView } from "./agenda-view.ts";
-import { tasksToggle } from "./obsidian-internals.ts";
+import { diskPathOf, tasksToggle } from "./obsidian-internals.ts";
+import { attachmentLine, attachmentName, canvasFiles, filesToTrash, freePath, isImage, loadSince, type Attachment } from "./attachments.ts";
 import { asNotePath } from "./paths.ts";
 import { hm, ymd } from "./time.ts";
 
@@ -51,6 +52,14 @@ const WATCH_DEBOUNCE_MS = 300;
 const EDIT_QUIET_MS = 8_000;
 /** Servers remembered as allowed for share links; the oldest is forgotten past this. */
 const KNOWN_HOSTS_LIMIT = 200;
+/** How many copied attachments are remembered as the plugin's own, to trash once unlinked. */
+const OWNED_LIMIT = 5_000;
+/**
+ * How long a copied attachment stays unlinked before it goes to the trash: a day, so a line put back
+ * later (Ctrl+Z in the note, File recovery, a note still syncing from another device) finds its
+ * file. The time is kept in data.json, so closing Obsidian does not start it over.
+ */
+const ATTACHMENT_GRACE_MS = 24 * 60 * 60_000;
 /** How long the notice with Undo stays after something is checked off. */
 const UNDO_MS = 10_000;
 
@@ -65,6 +74,12 @@ export default class Secretary extends Plugin {
   private shownKey = "";
   /** Due tasks whose subtasks are shown under them, by note and line text, in the panel and the agenda. */
   private openSubtasks = new Set<string>();
+  /** Files the plugin copied into the vault for attachments (see attachments.ts). */
+  private ownedFiles: string[] = [];
+  /** When each of them was first seen with no link to it. */
+  private unlinkedSince = new Map<string, number>();
+  /** Whether the metadata cache has finished resolving links since the plugin loaded. */
+  private linksResolved = false;
   private announced: Announced = { date: "", keys: [] };
   /** Reminders and inbox items checked off today from the panel or the alert, for Undo. */
   doneToday: DoneEntry[] = [];
@@ -113,6 +128,8 @@ export default class Secretary extends Plugin {
     this.knownHosts = loadStrings(saved?.knownHosts, KNOWN_HOSTS_LIMIT);
     this.processed = loadStrings(saved?.processed, PROCESSED_LIMIT);
     this.rejected = loadRejected(saved?.rejected);
+    this.ownedFiles = loadStrings(saved?.attachments, OWNED_LIMIT);
+    this.unlinkedSince = loadSince(saved?.unlinkedSince, this.ownedFiles);
     this.addSettingTab(new SecretarySettingTab(this.app, this));
     this.registerView(PANEL_VIEW, (leaf) => new SecretaryPanel(leaf, this));
     this.registerView(AGENDA_VIEW, (leaf) => new AgendaView(leaf, this));
@@ -166,6 +183,18 @@ export default class Secretary extends Plugin {
       else if (holdsDueDates(file.path) || holdsDueDates(oldPath)) this.queueSoon();
     }));
 
+    // Until links are resolved, a linked attachment could look unlinked; nothing is trashed before.
+    this.registerEvent(this.app.metadataCache.on("resolved", () => (this.linksResolved = true)));
+    // A copied file moved or deleted by hand is left to whoever did it.
+    const disown = (path: string) => {
+      if (!this.ownedFiles.includes(path)) return;
+      this.ownedFiles = this.ownedFiles.filter((p) => p !== path);
+      this.unlinkedSince.delete(path);
+      void this.persist();
+    };
+    this.registerEvent(this.app.vault.on("rename", (_, oldPath) => disown(oldPath)));
+    this.registerEvent(this.app.vault.on("delete", (file) => disown(file.path)));
+
     this.app.workspace.onLayoutReady(() => {
       void this.startWatcher().then(() => this.tick());
     });
@@ -205,6 +234,8 @@ export default class Secretary extends Plugin {
       knownHosts: this.knownHosts,
       processed: this.processed,
       rejected: this.rejected,
+      attachments: this.ownedFiles,
+      unlinkedSince: Object.fromEntries(this.unlinkedSince),
     });
   }
 
@@ -371,6 +402,7 @@ export default class Secretary extends Plugin {
         await this.drainQueue();
         await this.check();
       } while (this.rerun && this.active);
+      await this.sweepAttachments();
     } finally {
       this.running = false;
     }
@@ -476,18 +508,28 @@ export default class Secretary extends Plugin {
     const c = this.s.capture;
     const host = this.reminderHost(r);
     // Subtasks are written as soon as they are changed; Save covers the text, date and time only.
+    // The reminder as the note has it now: each change below moves the lines under it.
+    const current = async () => {
+      const list = parseReminders((await this.readNote(host.path)) ?? "");
+      return list.find((x) => x.line === r.line && x.raw === r.raw) ?? list.find((x) => x.raw === r.raw) ?? null;
+    };
     const subtasks: SubtaskEditor = {
       render: (el, text) => this.links.render(el, text),
-      load: async () => {
-        const list = parseReminders((await this.readNote(host.path)) ?? "");
-        const now = list.find((x) => x.line === r.line && x.raw === r.raw) ?? list.find((x) => x.raw === r.raw);
-        return now?.subtasks ?? [];
-      },
+      load: async () => (await current())?.subtasks ?? [],
       setDone: (sub, done) => (done ? this.completeLine({ path: host.path, line: sub.line, raw: sub.raw }) : this.reopenLine({ path: host.path, line: sub.line, raw: sub.raw })),
       remove: (sub) => this.deleteSubtask(host, sub),
       add: (text) => this.addSubtaskTo(host, text),
     };
-    const start = { title: c.editTitle, submit: c.save, text: r.text, date: r.date, time: r.time, subtasks };
+    const attachments: AttachmentEditor = {
+      render: (el, att) => this.renderAttachment(el, att),
+      load: async () => (await current())?.attachments ?? [],
+      thumbnail: (att) => this.thumbnailOf(att),
+      open: (att) => this.openAttachment(att),
+      add: async (files) => this.attachFiles((await current()) ?? r, files),
+      addVault: async (files) => this.attachVaultFiles((await current()) ?? r, files),
+      remove: (att) => this.detachFile(att),
+    };
+    const start = { title: c.editTitle, submit: c.save, text: r.text, date: r.date, time: r.time, subtasks, attachments };
     new ReminderModal(
       this.app,
       c,
@@ -730,6 +772,163 @@ export default class Secretary extends Plugin {
     return removed.length > 0;
   }
 
+  /** The folder files attached to reminders are copied to: the setting, or one by the reminders note. */
+  attachmentsFolder(): string {
+    return normalizePath(this.settings.attachmentsFolder || this.defaultAttachmentsFolder());
+  }
+
+  defaultAttachmentsFolder(): string {
+    const dir = folderOf(this.remindersPath());
+    return dir ? `${dir}/${this.s.defaultAttachmentsFolder}` : this.s.defaultAttachmentsFolder;
+  }
+
+  /**
+   * Attaches files to a reminder, each on a line under it. A file already in the vault is linked
+   * where it is; any other (dropped, picked or pasted) is copied into the attachments folder first
+   * and becomes the plugin's own, to trash once nothing links to it.
+   */
+  async attachFiles(r: Reminder, files: File[]): Promise<boolean> {
+    let ok = true;
+    for (const f of files) {
+      let file: TFile | null = null;
+      try {
+        file = this.inVault(f) ?? (await this.copyIn(f));
+      } catch (e) {
+        console.error("[secretary] could not copy an attachment", e);
+      }
+      if (file) ok = (await this.attachVaultFiles(r, [file])) && ok;
+      else {
+        new Notice(this.s.capture.attachFailed(f.name), NOTICE_MS);
+        ok = false;
+      }
+    }
+    return ok;
+  }
+
+  /** Links files already in the vault under a reminder. */
+  async attachVaultFiles(r: Reminder, files: TFile[]): Promise<boolean> {
+    const path = this.remindersPath();
+    let ok = true;
+    for (const file of files) {
+      const line = attachmentLine(this.app.fileManager.generateMarkdownLink(file, path));
+      if (!(await this.rewriteLine(path, (content) => addUnder(content, r.line, r.raw, line)))) ok = false;
+    }
+    if (!ok) new Notice(this.s.alert.failed, NOTICE_MS);
+    await this.tick();
+    return ok;
+  }
+
+  /** Takes an attachment's line off; Undo puts it back. A copied file goes to the trash later. */
+  async detachFile(att: Attachment): Promise<boolean> {
+    const path = this.remindersPath();
+    let removed: string[] = [];
+    await this.rewriteLine(path, (content) => {
+      const out = removeBlock(content, att.line, att.raw);
+      removed = out?.removed ?? [];
+      return out?.content ?? null;
+    });
+    if (removed.length > 0) this.offerRestore(path, att.line, removed);
+    else new Notice(this.s.alert.failed, NOTICE_MS);
+    await this.tick();
+    return removed.length > 0;
+  }
+
+  /**
+   * An attachment as a link with its file name, opening the file (in a new tab) from the reminders
+   * note, so a link written relative to the note still finds it.
+   */
+  renderAttachment(el: HTMLElement, att: Attachment): void {
+    const file = this.attachmentFile(att);
+    const a = el.createEl("a", { cls: "secretary-link", text: file?.name ?? att.target, href: "#" });
+    setTooltip(a, file?.path ?? att.target);
+    a.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      this.openAttachment(att);
+    });
+  }
+
+  openAttachment(att: Attachment): void {
+    void this.app.workspace.openLinkText(att.target, this.remindersPath(), true);
+  }
+
+  /** The vault file an attachment links to, if it is there. */
+  attachmentFile(att: Attachment): TFile | null {
+    return this.app.metadataCache.getFirstLinkpathDest(att.target, this.remindersPath());
+  }
+
+  /** A picture's address for a thumbnail; null for other files. */
+  thumbnailOf(att: Attachment): string | null {
+    const file = this.attachmentFile(att);
+    return file && isImage(file.path) ? this.app.vault.getResourcePath(file) : null;
+  }
+
+  /** A dropped or picked file that is already in the vault. */
+  private inVault(f: File): TFile | null {
+    const adapter = this.app.vault.adapter;
+    const disk = diskPathOf(f).replace(/\\/g, "/");
+    if (!disk || !(adapter instanceof FileSystemAdapter)) return null;
+    const base = adapter.getBasePath().replace(/\\/g, "/").replace(/\/+$/, "");
+    // Windows paths do not tell case apart.
+    if (!disk.toLowerCase().startsWith(`${base.toLowerCase()}/`)) return null;
+    return this.app.vault.getFileByPath(normalizePath(disk.slice(base.length + 1)));
+  }
+
+  /** Copies a file into the attachments folder, under a free name, and keeps it as the plugin's own. */
+  private async copyIn(f: File): Promise<TFile> {
+    const folder = this.attachmentsFolder();
+    if (!this.app.vault.getAbstractFileByPath(folder)) await this.app.vault.createFolder(folder);
+    const path = freePath(folder, attachmentName(f.name, new Date()), (p) => this.app.vault.getAbstractFileByPath(p) !== null);
+    const file = await this.app.vault.createBinary(path, await f.arrayBuffer());
+    this.ownedFiles = [...this.ownedFiles, file.path].slice(-OWNED_LIMIT);
+    await this.persist();
+    return file;
+  }
+
+  /**
+   * Trashes the plugin's own attachment files that no note has linked to for a while (see
+   * filesToTrash), as Obsidian's "Deleted files" setting says. Ones gone already are forgotten.
+   */
+  private async sweepAttachments(): Promise<void> {
+    if (!this.linksResolved || this.ownedFiles.length === 0) return;
+    const gone = this.ownedFiles.filter((p) => !(this.app.vault.getAbstractFileByPath(p) instanceof TFile));
+    if (gone.length > 0) {
+      this.ownedFiles = this.ownedFiles.filter((p) => !gone.includes(p));
+      await this.persist();
+    }
+    const linked = new Set<string>();
+    for (const targets of Object.values(this.app.metadataCache.resolvedLinks)) for (const t of Object.keys(targets)) linked.add(t);
+    const before = JSON.stringify([...this.unlinkedSince]);
+    let trash = filesToTrash(this.ownedFiles, linked, this.unlinkedSince, Date.now(), ATTACHMENT_GRACE_MS);
+    // Canvases are read only when something is about to go: they are not in the link index.
+    if (trash.length > 0) {
+      const onCanvas = new Set<string>();
+      for (const file of this.app.vault.getFiles()) {
+        if (file.extension !== "canvas") continue;
+        try {
+          for (const path of canvasFiles(await this.app.vault.cachedRead(file))) onCanvas.add(path);
+        } catch (e) {
+          console.error("[secretary] could not read a canvas", file.path, e);
+          // An unreadable canvas might show any of them: none goes this time.
+          trash.forEach((p) => onCanvas.add(p));
+        }
+      }
+      for (const path of trash) if (onCanvas.has(path)) this.unlinkedSince.delete(path);
+      trash = trash.filter((p) => !onCanvas.has(p));
+    }
+    if (JSON.stringify([...this.unlinkedSince]) !== before) await this.persist();
+    for (const path of trash) {
+      this.unlinkedSince.delete(path);
+      const file = this.app.vault.getAbstractFileByPath(path);
+      try {
+        // Its delete event forgets it.
+        if (file instanceof TFile) await this.app.fileManager.trashFile(file);
+      } catch (e) {
+        console.error("[secretary] could not trash an attachment", e);
+      }
+    }
+  }
+
   /** A reminder as the panel shows its subtasks. */
   reminderHost(r: Reminder): SubtaskHost {
     return { path: this.remindersPath(), line: r.line, raw: r.raw, text: r.text, subtasks: r.subtasks };
@@ -912,6 +1111,7 @@ export default class Secretary extends Plugin {
     } else {
       this.alert = new ReminderAlert(this.app, this.s, today, pending, {
         renderText: (el, text) => this.links.render(el, text),
+        renderAttachment: (el, att) => this.renderAttachment(el, att),
         done: (r) => this.markReminderDone(r),
         snooze: (r, minutes) => {
           const at = later(new Date(), minutes);

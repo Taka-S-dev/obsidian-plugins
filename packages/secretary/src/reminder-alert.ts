@@ -1,5 +1,6 @@
-import { App, ButtonComponent, Modal } from "obsidian";
+import { App, ButtonComponent, Modal, setIcon } from "obsidian";
 import type { Strings } from "./i18n.ts";
+import type { Attachment } from "./attachments.ts";
 import type { Reminder } from "./reminders.ts";
 
 export const SNOOZE_MINUTES = [10, 60] as const;
@@ -13,6 +14,8 @@ export const ARM_MS = 1_000;
 export interface ReminderAlertActions {
   /** Writes a reminder's text with its links. */
   renderText(el: HTMLElement, text: string): void;
+  /** Writes an attached file as a link that opens it. */
+  renderAttachment(el: HTMLElement, att: Attachment): void;
   /** Checks the reminder off. Resolves to false when its line could not be updated. */
   done(r: Reminder): Promise<boolean>;
   /** Moves the reminder later by that many minutes. Resolves to false when its line could not be updated. */
@@ -98,6 +101,15 @@ export class ReminderAlert extends Modal {
     if (open.length > 0) {
       const list = row.createEl("ul", { cls: "secretary-alert-subtasks" });
       for (const sub of open) this.actions.renderText(list.createEl("li"), sub.body);
+    }
+    // Attached files, each a link that opens it.
+    if (r.attachments.length > 0) {
+      const files = row.createDiv({ cls: "secretary-alert-files" });
+      for (const att of r.attachments) {
+        const item = files.createDiv({ cls: "secretary-alert-file" });
+        setIcon(item.createSpan({ cls: "secretary-alert-file-icon" }), "paperclip");
+        this.actions.renderAttachment(item.createSpan(), att);
+      }
     }
     const buttons = row.createDiv({ cls: "secretary-alert-buttons" });
     const error = row.createDiv({ cls: "secretary-alert-error" });

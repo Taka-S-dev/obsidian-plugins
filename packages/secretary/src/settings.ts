@@ -9,6 +9,8 @@ export interface SecretarySettings {
   inboxPath: string;
   /** Empty means the default for the interface language (Strings.defaultRemindersPath). */
   remindersPath: string;
+  /** Folder for files attached to reminders; empty means one next to the reminders note. */
+  attachmentsFolder: string;
   /** Empty means defaultQueueDir(). */
   queueDir: string;
   summaryTimes: string[];
@@ -26,6 +28,7 @@ export interface SecretarySettings {
 export const DEFAULT_SETTINGS: SecretarySettings = {
   inboxPath: "",
   remindersPath: "",
+  attachmentsFolder: "",
   queueDir: "",
   summaryTimes: ["09:00", "16:30"],
   tasksEnabled: true,
@@ -47,6 +50,7 @@ export function mergeSettings(saved: unknown): SecretarySettings {
   }
   merged.inboxPath = merged.inboxPath.trim();
   merged.remindersPath = merged.remindersPath.trim();
+  merged.attachmentsFolder = merged.attachmentsFolder.trim().replace(/^\/+|\/+$/g, "");
   merged.queueDir = merged.queueDir.trim();
   merged.tasksFolder = merged.tasksFolder.trim().replace(/^\/+|\/+$/g, "");
   if (Array.isArray(data.summaryTimes)) merged.summaryTimes = parseSlots(data.summaryTimes.join(","));
@@ -95,6 +99,17 @@ export class SecretarySettingTab extends PluginSettingTab {
           new PathSuggest(this.app, c.inputEl, strings.defaultRemindersPath);
         },
       );
+
+    new Setting(containerEl)
+      .setName(t.attachmentsFolder)
+      .setDesc(t.attachmentsFolderDesc(this.plugin.defaultAttachmentsFolder()))
+      .addText((c) => {
+        c.setPlaceholder(this.plugin.defaultAttachmentsFolder()).setValue(s.attachmentsFolder).onChange(async (v) => {
+          s.attachmentsFolder = v.trim().replace(/^\/+|\/+$/g, "");
+          await save();
+        });
+        new PathSuggest(this.app, c.inputEl);
+      });
 
     new Setting(containerEl)
       .setName(t.queueDir)

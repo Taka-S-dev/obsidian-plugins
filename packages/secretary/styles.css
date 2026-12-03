@@ -98,6 +98,63 @@
   margin-top: var(--size-4-1);
 }
 
+/* Attached files in the edit dialog: a thumbnail for a picture, an icon for anything else. */
+.secretary-modal-thumb {
+  width: 40px;
+  height: 40px;
+  object-fit: cover;
+  border-radius: var(--radius-s);
+  cursor: pointer;
+  flex: none;
+}
+
+.secretary-modal-file-icon {
+  display: inline-flex;
+  width: 40px;
+  justify-content: center;
+  color: var(--text-muted);
+  flex: none;
+}
+
+.secretary-modal-attach {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--size-2-2);
+  margin-top: var(--size-4-1);
+}
+
+.secretary-modal-attach svg {
+  width: var(--icon-s);
+  height: var(--icon-s);
+}
+
+/* While files are dragged over the dialog. */
+.modal.secretary-drop-target {
+  outline: 2px dashed var(--interactive-accent);
+  outline-offset: -6px;
+}
+
+/* Attached files under a reminder's text in the alert. */
+.secretary-alert-files {
+  margin: calc(-1 * var(--size-2-2)) 0 var(--size-4-2);
+}
+
+.secretary-alert-file {
+  display: flex;
+  align-items: center;
+  gap: var(--size-2-2);
+}
+
+.secretary-alert-file-icon {
+  display: inline-flex;
+  color: var(--text-muted);
+}
+
+.secretary-alert-file-icon svg {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+}
+
 /* The subtasks of a reminder still to do, under its text in the alert. */
 .secretary-alert-subtasks {
   margin: calc(-1 * var(--size-2-2)) 0 var(--size-4-2);

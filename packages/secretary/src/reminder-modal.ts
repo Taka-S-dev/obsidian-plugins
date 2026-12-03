@@ -1,4 +1,6 @@
-import { App, Modal, Setting, setIcon, setTooltip } from "obsidian";
+import { App, Modal, Setting, setIcon, setTooltip, type TFile } from "obsidian";
+import type { Attachment } from "./attachments.ts";
+import { draggedVaultFiles } from "./obsidian-internals.ts";
 import { linkOnPaste } from "./paste-link.ts";
 import { attachTimePicker } from "./time-picker.ts";
 import { checkReminder, daysFrom, parseReminderInput } from "./reminders.ts";
@@ -20,6 +22,23 @@ export interface ReminderModalStart {
   time: string;
   /** For an existing reminder: its subtasks, listed under the fields and changed in place. */
   subtasks?: SubtaskEditor;
+  /** For an existing reminder: its attached files, listed under the subtasks and changed in place. */
+  attachments?: AttachmentEditor;
+}
+
+/** The files attached to the reminder being edited; like subtasks, each change is written at once. */
+export interface AttachmentEditor {
+  /** Writes an attachment as a link that opens the file. */
+  render(el: HTMLElement, att: Attachment): void;
+  load(): Promise<Attachment[]>;
+  /** A picture's address for a thumbnail; null for other files. */
+  thumbnail(att: Attachment): string | null;
+  open(att: Attachment): void;
+  /** Files from the computer (dropped, picked or pasted). */
+  add(files: File[]): Promise<boolean>;
+  /** Files dragged from the vault's own file list. */
+  addVault(files: TFile[]): Promise<boolean>;
+  remove(att: Attachment): Promise<boolean>;
 }
 
 /**
@@ -38,6 +57,7 @@ export interface SubtaskEditor {
 export class ReminderModal extends Modal {
   private submitted = false;
   private closePicker: () => void = () => {};
+  private stopPaste: () => void = () => {};
 
   /** `start` fills the fields, to move an existing reminder; `onCancel` runs if nothing was added. */
   constructor(
@@ -73,6 +93,7 @@ export class ReminderModal extends Modal {
     });
     const preview = this.contentEl.createDiv({ cls: "secretary-line-preview" });
     if (this.start?.subtasks) this.subtaskSection(this.start.subtasks);
+    if (this.start?.attachments) this.attachmentSection(this.start.attachments);
     const button = this.contentEl.createDiv({ cls: "modal-button-container" }).createEl("button", { cls: "mod-cta", text: this.start?.submit ?? c.submit });
 
     const check = () => checkReminder(textEl.value, dateEl.value, timeEl.value, new Date());
@@ -177,7 +198,102 @@ export class ReminderModal extends Modal {
     void draw();
   }
 
+  /**
+   * The attached files, a picture with a thumbnail, each with a button that takes it off. Files are
+   * added with the button, or dropped or pasted anywhere on the dialog.
+   */
+  private attachmentSection(editor: AttachmentEditor): void {
+    const c = this.s;
+    const section = this.contentEl.createDiv({ cls: "secretary-modal-subtasks secretary-modal-attachments" });
+    const head = section.createDiv({ cls: "secretary-modal-subtasks-head" });
+    head.createSpan({ text: c.attachmentsHeading });
+    head.createSpan({ cls: "secretary-modal-subtasks-note", text: c.attachmentsNote });
+    const list = section.createDiv();
+    const picker = section.createEl("input", { type: "file", attr: { multiple: "", hidden: "" } });
+    const add = section.createEl("button", { cls: "secretary-modal-attach" });
+    setIcon(add.createSpan(), "paperclip");
+    add.createSpan({ text: c.attach });
+    let busy = false;
+    const run = async (act: () => Promise<boolean>) => {
+      if (busy) return;
+      busy = true;
+      try {
+        await act();
+      } finally {
+        await draw();
+        busy = false;
+      }
+    };
+    const draw = async () => {
+      const attachments = await editor.load();
+      list.empty();
+      for (const att of attachments) {
+        const row = list.createDiv({ cls: "secretary-modal-subtask secretary-modal-attachment" });
+        const src = editor.thumbnail(att);
+        if (src) {
+          const img = row.createEl("img", { cls: "secretary-modal-thumb", attr: { src, alt: "" } });
+          img.addEventListener("click", () => editor.open(att));
+        } else {
+          setIcon(row.createSpan({ cls: "secretary-modal-file-icon" }), "file");
+        }
+        editor.render(row.createSpan({ cls: "secretary-modal-subtask-text" }), att);
+        const del = row.createDiv({ cls: "clickable-icon secretary-modal-subtask-delete" });
+        setIcon(del, "x");
+        setTooltip(del, c.detach);
+        del.addEventListener("click", () => void run(() => editor.remove(att)));
+      }
+    };
+    add.addEventListener("click", () => picker.click());
+    picker.addEventListener("change", () => {
+      const files = Array.from(picker.files ?? []);
+      picker.value = "";
+      if (files.length > 0) void run(() => editor.add(files));
+    });
+    // Dropped anywhere on the dialog, from the computer or from the vault's file list.
+    this.modalEl.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      this.modalEl.addClass("secretary-drop-target");
+    });
+    this.modalEl.addEventListener("dragleave", (e) => {
+      if (e.target === this.modalEl) this.modalEl.removeClass("secretary-drop-target");
+    });
+    this.modalEl.addEventListener("drop", (e) => {
+      e.preventDefault();
+      this.modalEl.removeClass("secretary-drop-target");
+      const files = Array.from(e.dataTransfer?.files ?? []);
+      if (files.length > 0) void run(() => editor.add(files));
+      else {
+        const vault = draggedVaultFiles(this.app);
+        if (vault.length > 0) void run(() => editor.addVault(vault));
+      }
+    });
+    // A pasted picture or file; pasted text is left to the field it goes into. Listened for on the
+    // whole document: after a click on the dialog's background no field has the focus, and the
+    // paste then goes to the page body, not to the dialog. Only while this dialog is the top one.
+    const onPaste = (e: ClipboardEvent) => {
+      const files = Array.from(e.clipboardData?.files ?? []);
+      if (files.length === 0) return;
+      const target = e.target instanceof Node ? e.target : null;
+      const inDialog = target !== null && this.modalEl.contains(target);
+      const onPage = target === null || target === document.body || target === document.documentElement;
+      if (!inDialog && !(onPage && this.isTopModal())) return;
+      e.preventDefault();
+      e.stopPropagation();
+      void run(() => editor.add(files));
+    };
+    document.addEventListener("paste", onPaste, true);
+    this.stopPaste = () => document.removeEventListener("paste", onPaste, true);
+    void draw();
+  }
+
+  /** Whether no other dialog is open over this one. */
+  private isTopModal(): boolean {
+    const all = document.querySelectorAll(".modal-container");
+    return all.length > 0 && all[all.length - 1] === this.containerEl;
+  }
+
   onClose(): void {
+    this.stopPaste();
     this.closePicker();
     this.contentEl.empty();
     if (!this.submitted) this.onCancel?.();

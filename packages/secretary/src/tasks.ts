@@ -151,6 +151,11 @@ export function removeBlock(content: string, line: number, raw: string): { conte
  * for at its line, then anywhere, as it was read; null when it is no longer there.
  */
 export function addSubtask(content: string, line: number, raw: string, text: string): string | null {
+  return addUnder(content, line, raw, `- [ ] ${text.trim()}`);
+}
+
+/** The note with `item` (a list line without indent) added under the line, as addSubtask does. */
+export function addUnder(content: string, line: number, raw: string, item: string): string | null {
   const lines = content.split("\n");
   const plain = (i: number) => lines[i].replace(/\r$/, "");
   const at = line < lines.length && plain(line) === raw ? line : lines.findIndex((_, i) => plain(i) === raw);
@@ -161,7 +166,7 @@ export function addSubtask(content: string, line: number, raw: string, text: str
   const own = raw.match(/^\s*/)![0];
   const indent = childIndent ?? own + (own.includes("\t") ? "\t" : "    ");
   const eol = lines[at].endsWith("\r") ? "\r" : "";
-  lines.splice(last + 1, 0, `${indent}- [ ] ${text.trim()}${eol}`);
+  lines.splice(last + 1, 0, `${indent}${item}${eol}`);
   return lines.join("\n");
 }
 

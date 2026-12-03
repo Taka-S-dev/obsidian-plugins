@@ -107,6 +107,9 @@ Move-Item (Join-Path $dir ".$name.tmp") (Join-Path $dir $name)
 - When it is due, the reminder shows in the alert (see above) and stays unchecked until it is dealt with: **Done**, in the alert or later in the panel, turns its `[ ]` into `[x]`, and moving it later rewrites its date and time. If the line differs from when it was read (edited or moved meanwhile), it is left alone and the alert says so.
 - Reminders whose time passed while Obsidian was closed are announced when it opens, marked with their original date and time.
 - Task lines indented under a reminder are its subtasks, shown in the panel as a due task's are: "1/3" after its text lists them, and **Add a subtask…** in its right-click menu writes one. The dialog that opens when a reminder in the panel is clicked lists them too, with checkboxes, a delete button and a field that adds one on Enter; these changes are written at once, while **Save** covers the text, date and time. The alert lists the ones not done yet under the reminder's text. Marking a reminder done in the panel while subtasks are open asks first, and deleting it deletes them with it (Undo puts them all back).
+- Files can be attached to a reminder in that dialog: **Attach a file…**, or drop or paste files anywhere on it (from the computer or from Obsidian's file list). Each goes on its own line under the reminder, `- 📎 [[file]]`, and the panel shows a paperclip with their count, the alert lists them, and a click opens one.
+  - A file from outside the vault (or a pasted picture) is copied into the attachments folder (`添付` or `Attachments` next to the reminders note, or the one in settings); a file already in the vault is only linked.
+  - Taking an attachment off, or deleting its reminder, removes only the line, with Undo. A file the plugin copied goes to the trash (as Obsidian's "Deleted files" setting says) once no note or canvas has linked to it for a day, so a line put back later by hand still finds its file; one linked from another note too stays. Files the plugin did not copy are never deleted.
 - To cancel one, delete the line or check it off.
 
 ## Inbox note
@@ -165,11 +168,11 @@ No default hotkeys. Assigning ones to "Add to inbox" and "Add a reminder" in Set
 
 ## Settings
 
-Path of the inbox note, path of the reminders note, the queue folder, summary times (empty turns them off), whether to watch due dates and which folder (empty for the whole vault), Windows notifications on or off, and whether a reminder brings Obsidian to the front and plays a sound. As you type, the note fields suggest the note's default name in each vault folder (not existing notes, which the plugin would append to), the folder field suggests folders, and a note path typed without `.md` gets it.
+Path of the inbox note, path of the reminders note, the folder for attachments, the queue folder, summary times (empty turns them off), whether to watch due dates and which folder (empty for the whole vault), Windows notifications on or off, and whether a reminder brings Obsidian to the front and plays a sound. As you type, the note fields suggest the note's default name in each vault folder (not existing notes, which the plugin would append to), the folder field suggests folders, and a note path typed without `.md` gets it.
 
 ## What the plugin keeps
 
-Besides the settings, `data.json` holds the notices (the latest 100; beyond that, the oldest read ones go first), recently handled queue files, by name, size and time (the last 200), recently rejected files (the last 20), what has been announced today, what was checked off today (for Undo, with a due task's note path and its line as it was; dropped when the day changes), and the servers allowed for links (the last 200).
+Besides the settings, `data.json` holds the notices (the latest 100; beyond that, the oldest read ones go first), recently handled queue files, by name, size and time (the last 200), recently rejected files (the last 20), what has been announced today, what was checked off today (for Undo, with a due task's note path and its line as it was; dropped when the day changes), the servers allowed for links (the last 200), and the paths of the files it copied for attachments, so it trashes only those, with when each was first found unlinked.
 
 ## Limitations
 
@@ -179,7 +182,7 @@ Besides the settings, `data.json` holds the notices (the latest 100; beyond that
 
 ## Notes
 
-- The only writes are to the inbox and reminders notes (appending lines, and checking off, editing, deleting or undoing from the panel or the reminder alert), the lines of due tasks checked off, moved or undone from the panel, and deleting or moving files in the queue folder. No other note or line is written.
+- The only writes are to the inbox and reminders notes (appending lines, and checking off, editing, deleting or undoing from the panel or the reminder alert), the lines of due tasks checked off, moved or undone from the panel, deleting or moving files in the queue folder, and files attached to reminders: copied into the attachments folder, and those copies moved to the trash once nothing links to them. No other note, line or file is written.
 - Any program running as the same user can drop files into the queue. Text that arrives is only displayed, and a link in it opens only when clicked; a file that is not a known kind of document, or a server not opened before, asks first (see Links).
 - Windows notifications use `Notification`. If another plugin replaces `Notification`, this plugin's notifications pass through it too.
 - Provided as is, without warranty. Use at your own risk; the author is not liable for any damage arising from its use ([LICENSE](../../LICENSE)).

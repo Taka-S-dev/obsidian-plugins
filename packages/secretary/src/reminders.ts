@@ -8,6 +8,7 @@
 //   - [ ] 2026-11-21 10:00 Pack for the trip
 //       - [ ] Charge the camera                       <- subtasks: task lines indented under it
 
+import { attachmentsOf, type Attachment } from "./attachments.ts";
 import { removeBlock, subtasksOf, type SubTask } from "./tasks.ts";
 import { hm, ymd } from "./time.ts";
 
@@ -22,6 +23,8 @@ export interface Reminder {
   done: boolean;
   /** Open and done task lines under it; cancelled ones are left out. */
   subtasks: SubTask[];
+  /** Files linked on lines under it (see attachments.ts); empty for a done reminder. */
+  attachments: Attachment[];
 }
 
 const LINE = /^\s*[-*+]\s+\[([ xX])\]\s+(\d{4})-(\d{2})-(\d{2})\s+(\d{1,2}):(\d{2})\s+(.+)$/;
@@ -40,9 +43,10 @@ export function parseReminders(content: string): Reminder[] {
     const [, mark, y, mo, d, h, mi, text] = m;
     if (!validDate(+y, +mo, +d) || +h > 23 || +mi > 59) return;
     const done = mark !== " ";
-    // A done reminder's subtasks are not shown anywhere, so they are not read.
+    // A done reminder's subtasks and attachments are not shown anywhere, so they are not read.
     const subtasks = done ? [] : subtasksOf(lines, line);
-    out.push({ line, raw, date: `${y}-${mo}-${d}`, time: `${h.padStart(2, "0")}:${mi}`, text: text.trim(), done, subtasks });
+    const attachments = done ? [] : attachmentsOf(lines, line);
+    out.push({ line, raw, date: `${y}-${mo}-${d}`, time: `${h.padStart(2, "0")}:${mi}`, text: text.trim(), done, subtasks, attachments });
   });
   return out;
 }
