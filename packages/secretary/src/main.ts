@@ -28,7 +28,7 @@ import type { QueueMessage } from "./queue.ts";
 import { dueReminders, formatReminder, later, markDone, parseReminders, removeReminder, reschedule, tomorrowAt, type Reminder } from "./reminders.ts";
 import { DEFAULT_SETTINGS, mergeSettings, SecretarySettingTab, type SecretarySettings } from "./settings.ts";
 import { defaultQueueDir, ensureQueueDir, listMessages, messageKey, readMessage, rejectMessage, removeMessage } from "./spool.ts";
-import { addSubtask, checkTask, parseDueTasks, reminderTextFor, setDue, type DueTask, type SubTask, type SubtaskHost } from "./tasks.ts";
+import { addSubtask, checkTask, removeBlock, parseDueTasks, reminderTextFor, setDue, type DueTask, type SubTask, type SubtaskHost } from "./tasks.ts";
 import { confirm } from "./confirm-modal.ts";
 import { DateModal } from "./date-modal.ts";
 import { AGENDA_VIEW, AgendaView } from "./agenda-view.ts";
@@ -698,6 +698,22 @@ export default class Secretary extends Plugin {
   /** Checks off a subtask from under its due task or reminder in the panel. */
   completeSubtask(host: SubtaskHost, sub: SubTask): Promise<void> {
     return this.completeLine({ path: host.path, line: sub.line, raw: sub.raw });
+  }
+
+  /**
+   * Deletes a subtask, with the lines under it, from the panel's menu; Undo in the notice puts them
+   * back. Nothing is deleted if its line changed meanwhile.
+   */
+  async deleteSubtask(host: SubtaskHost, sub: SubTask): Promise<void> {
+    let removed: string[] = [];
+    await this.rewriteLine(host.path, (content) => {
+      const out = removeBlock(content, sub.line, sub.raw);
+      removed = out?.removed ?? [];
+      return out?.content ?? null;
+    });
+    if (removed.length > 0) this.offerRestore(host.path, sub.line, removed);
+    else new Notice(this.s.panel.dueChanged, NOTICE_MS);
+    await this.tick();
   }
 
   /** A reminder as the panel shows its subtasks. */

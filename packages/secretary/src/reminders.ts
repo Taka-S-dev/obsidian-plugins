@@ -8,7 +8,7 @@
 //   - [ ] 2026-11-21 10:00 Pack for the trip
 //       - [ ] Charge the camera                       <- subtasks: task lines indented under it
 
-import { lastLineUnder, subtasksOf, type SubTask } from "./tasks.ts";
+import { removeBlock, subtasksOf, type SubTask } from "./tasks.ts";
 import { hm, ymd } from "./time.ts";
 
 export interface Reminder {
@@ -86,11 +86,7 @@ export function markDone(content: string, r: Reminder): string | null {
  * put back; null, leaving the note alone, when that line changed meanwhile.
  */
 export function removeReminder(content: string, r: Reminder): { content: string; removed: string[] } | null {
-  const lines = content.split("\n");
-  const current = lines[r.line];
-  if (current === undefined || current.replace(/\r$/, "") !== r.raw) return null;
-  const removed = lines.splice(r.line, lastLineUnder(lines, r.line) - r.line + 1).map((l) => l.replace(/\r$/, ""));
-  return { content: lines.join("\n"), removed };
+  return removeBlock(content, r.line, r.raw);
 }
 
 export type ReminderCheck =

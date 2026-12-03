@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { evaluate } from "../src/checks.ts";
 import { STRINGS } from "../src/i18n.ts";
-import { addSubtask, classifyDue, parseDueTasks, plainLinks, progress, reminderTextFor } from "../src/tasks.ts";
+import { addSubtask, classifyDue, parseDueTasks, plainLinks, progress, reminderTextFor, removeBlock } from "../src/tasks.ts";
 
 const note = [
   "# ToDo",
@@ -174,4 +174,14 @@ test("the first subtask goes one level under the task, and a moved task is still
   const note = "# Plan\n\t- [ ] Trip 📅 2026-12-10\n- [ ] Next";
   assert.equal(addSubtask(note, 0, "\t- [ ] Trip 📅 2026-12-10", "Pack"), "# Plan\n\t- [ ] Trip 📅 2026-12-10\n\t\t- [ ] Pack\n- [ ] Next");
   assert.equal(addSubtask("- [ ] Trip 📅 2026-12-10", 0, "- [ ] Trip", "Pack"), null);
+});
+
+test("a subtask is deleted with the lines under it", () => {
+  const note = ["- [ ] Trip 📅 2026-12-10", "  - [ ] Tickets", "    - [ ] Seats", "  - [ ] Bags", ""].join("\r\n");
+  const [task] = parseDueTasks(note, "a.md");
+  const tickets = task.subtasks[0];
+  const out = removeBlock(note, tickets.line, tickets.raw)!;
+  assert.deepEqual(out.removed, ["  - [ ] Tickets", "    - [ ] Seats"]);
+  assert.equal(out.content, ["- [ ] Trip 📅 2026-12-10", "  - [ ] Bags", ""].join("\r\n"));
+  assert.equal(removeBlock(note, tickets.line, "  - [ ] Other"), null);
 });

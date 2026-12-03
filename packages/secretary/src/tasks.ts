@@ -133,6 +133,19 @@ export function lastLineUnder(lines: string[], at: number): number {
 }
 
 /**
+ * Deletes the line at `line` and the lines indented under it. Returns the note and the lines taken
+ * out (without "\r"), so they can be put back; null, leaving the note alone, when that line is no
+ * longer the one that was read.
+ */
+export function removeBlock(content: string, line: number, raw: string): { content: string; removed: string[] } | null {
+  const lines = content.split("\n");
+  const current = lines[line];
+  if (current === undefined || current.replace(/\r$/, "") !== raw) return null;
+  const removed = lines.splice(line, lastLineUnder(lines, line) - line + 1).map((l) => l.replace(/\r$/, ""));
+  return { content: lines.join("\n"), removed };
+}
+
+/**
  * The note with a new open subtask added after the last line under the task, indented as its
  * other subtasks are (one level deeper than the task when it has none yet). The task is looked
  * for at its line, then anywhere, as it was read; null when it is no longer there.

@@ -63,7 +63,8 @@ function subtaskChip(plugin: Secretary, text: HTMLElement, host: SubtaskHost): b
 
 /**
  * The subtasks under a due task or reminder, indented as in the note. Open ones can be checked
- * off; done ones are struck through. A click opens the line in the note. The last line adds another.
+ * off; done ones are struck through. A click opens the line in the note, and the menu also deletes
+ * it. The last line adds another.
  */
 function subtaskRows(plugin: Secretary, body: HTMLElement, host: SubtaskHost): void {
   const t = plugin.s.panel;
@@ -73,6 +74,15 @@ function subtaskRows(plugin: Secretary, body: HTMLElement, host: SubtaskHost): v
     row.style.setProperty("--secretary-depth", String(sub.depth - 1));
     plugin.links.render(row.createDiv({ cls: "secretary-reminder-text" }), sub.body);
     row.addEventListener("click", () => void plugin.openLine(host.path, sub.line));
+    row.addEventListener("contextmenu", (event) => {
+      event.stopPropagation();
+      const menu = new Menu();
+      menu.addItem((i) => i.setTitle(t.openLine).setIcon("file-text").onClick(() => void plugin.openLine(host.path, sub.line)));
+      if (!sub.done) menu.addItem((i) => i.setTitle(t.done).setIcon("check").onClick(() => void plugin.completeSubtask(host, sub)));
+      menu.addSeparator();
+      menu.addItem((i) => i.setTitle(t.delete).setIcon("trash-2").setWarning(true).onClick(() => void plugin.deleteSubtask(host, sub)));
+      menu.showAtMouseEvent(event);
+    });
     if (!sub.done) {
       row.createEl("button", { text: t.done }).addEventListener("click", (event) => {
         event.stopPropagation();
