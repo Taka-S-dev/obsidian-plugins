@@ -22,7 +22,7 @@ import { plainText } from "./links.ts";
 import { LinkOpener } from "./open-link.ts";
 import { ReminderModal, type AttachmentEditor, type SubtaskEditor } from "./reminder-modal.ts";
 import { ReminderAlert } from "./reminder-alert.ts";
-import { beep, bringToFront } from "./attention.ts";
+import { beep, bringToFront, flash } from "./attention.ts";
 import { PANEL_VIEW, SecretaryPanel } from "./panel.ts";
 import type { QueueMessage } from "./queue.ts";
 import { dueReminders, formatReminder, formatTask, isReminderLine, reminderDueTasks, later, markDone, parseReminders, removeReminder, reschedule, tomorrowAt, type Reminder } from "./reminders.ts";
@@ -32,7 +32,7 @@ import { addSubtask, addUnder, checkTask, removeBlock, uncheckTask, parseDueTask
 import { confirm } from "./confirm-modal.ts";
 import { DateModal } from "./date-modal.ts";
 import { AGENDA_VIEW, AgendaView } from "./agenda-view.ts";
-import { diskPathOf, tasksToggle } from "./obsidian-internals.ts";
+import { diskPathOf, inMainWindow, tasksToggle, workingInPopout } from "./obsidian-internals.ts";
 import { attachmentLine, attachmentName, canvasFiles, filesToTrash, freePath, isImage, loadSince, type Attachment } from "./attachments.ts";
 import { asNotePath } from "./paths.ts";
 import { hm, ymd } from "./time.ts";
@@ -356,7 +356,7 @@ export default class Secretary extends Plugin {
           const moved = await rejectMessage(dir, name);
           this.rejected = remember(this.rejected, { name: moved, reason: parsed.reason, at: this.stamp() }, REJECTED_LIMIT);
           await this.persist();
-          new Notice(this.s.queue.rejectedNotice(name, this.s.queue.reasons[parsed.reason]), NOTICE_MS);
+          inMainWindow(() => new Notice(this.s.queue.rejectedNotice(name, this.s.queue.reasons[parsed.reason]), NOTICE_MS));
         } catch (e) {
           console.error("[secretary] could not move a rejected file", name, e);
         }
@@ -1136,7 +1136,12 @@ export default class Secretary extends Plugin {
       // The Windows notification still helps when Obsidian could not be brought forward.
       this.notifyWindows(r.date === today ? this.s.reminder.title(r.time) : this.s.reminder.late(r.date, r.time), r.text);
     }
-    if (this.settings.reminderFront) bringToFront();
+    // The alert opens in the main window. While a popout window is being worked in (perhaps shared
+    // on screen), Obsidian is not brought forward over it: the taskbar button flashes instead.
+    if (this.settings.reminderFront) {
+      if (workingInPopout()) flash();
+      else bringToFront();
+    }
     if (this.settings.reminderSound) beep();
     if (this.alert) {
       this.alert.add(pending, today);
@@ -1175,7 +1180,8 @@ export default class Secretary extends Plugin {
           this.alert = null;
         },
       });
-      this.alert.open();
+      const alert = this.alert;
+      inMainWindow(() => alert.open());
     }
     return true;
   }
@@ -1199,7 +1205,8 @@ export default class Secretary extends Plugin {
   /** A notice and a Windows notification. Links in the body are shown by their words. */
   private announce(title: string, body: string): void {
     body = plainText(body);
-    new Notice(body ? `${title}\n${body}` : title, NOTICE_MS);
+    // Not something just done by hand, so it goes to the main window, not a popout being worked in.
+    inMainWindow(() => new Notice(body ? `${title}\n${body}` : title, NOTICE_MS));
     this.notifyWindows(title, body);
   }
 

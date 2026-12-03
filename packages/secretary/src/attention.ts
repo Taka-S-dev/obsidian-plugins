@@ -11,6 +11,15 @@ interface ElectronWindow {
   flashFrame(flag: boolean): void;
 }
 
+/** Flashes Obsidian's taskbar button, without bringing the window forward. */
+export function flash(): void {
+  try {
+    (require("electron") as { remote: { getCurrentWindow(): ElectronWindow } }).remote.getCurrentWindow().flashFrame(true);
+  } catch (e) {
+    console.error("[secretary] could not flash the taskbar button", e);
+  }
+}
+
 /** Brings the Obsidian window to the front, restoring it if it was minimized. */
 export function bringToFront(): void {
   try {
