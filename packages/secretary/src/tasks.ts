@@ -6,9 +6,25 @@
 //
 //   - [ ] [Call the bank](https://example.com) 📅 2026-11-22  <- listed as "Call the bank"
 //
+//   - [ ] Get ready for the trip 📅 2026-12-10
+//       - [x] Book the room        <- subtasks: the task lines indented under it
+//       - [ ] Buy the tickets
+//
 // Only the due date (📅) is read. Recurrence, priorities and other fields are left to the Tasks plugin.
 
 import { ymd } from "./time.ts";
+
+/** A task line indented under a due task. */
+export interface SubTask {
+  line: number;
+  /** The line as it was read, without a trailing "\r". */
+  raw: string;
+  done: boolean;
+  /** The text with links, as for a due task. */
+  body: string;
+  /** 1 for a task right under the due task, 2 for one under that, and so on. */
+  depth: number;
+}
 
 export interface DueTask {
   path: string;
@@ -22,6 +38,8 @@ export interface DueTask {
   due: string;
   /** The line as it was read, without a trailing "\r", so a write can check it is still there. */
   raw: string;
+  /** Open and done task lines under it; cancelled ones are left out. */
+  subtasks: SubTask[];
 }
 
 const TASK = /^\s*(?:[-*+]|\d+[.)])\s+\[(.)\]\s+(.*)$/;
@@ -40,17 +58,57 @@ function validDate(y: number, m: number, d: number): boolean {
 export function parseDueTasks(content: string, path: string): DueTask[] {
   if (!content.includes("📅")) return [];
   const out: DueTask[] = [];
-  content.split("\n").forEach((rawLine, line) => {
-    const m = rawLine.replace(/\r$/, "").match(TASK);
+  const lines = content.split("\n").map((l) => l.replace(/\r$/, ""));
+  lines.forEach((raw, line) => {
+    const m = raw.match(TASK);
     if (!m || CLOSED.has(m[1])) return;
     const due = m[2].match(DUE);
     if (!due) return;
     const [, y, mo, d] = due;
     if (!validDate(+y, +mo, +d)) return;
     const body = beforeFields(m[2]);
-    out.push({ path, line, text: plainLinks(body) || body, body, due: `${y}-${mo}-${d}`, raw: rawLine.replace(/\r$/, "") });
+    out.push({ path, line, text: plainLinks(body) || body, body, due: `${y}-${mo}-${d}`, raw, subtasks: subtasksOf(lines, line) });
   });
   return out;
+}
+
+/** Leading spaces, a tab counting as four. */
+function indentOf(line: string): number {
+  let n = 0;
+  for (const ch of line) {
+    if (ch === " ") n += 1;
+    else if (ch === "\t") n += 4;
+    else break;
+  }
+  return n;
+}
+
+/**
+ * The task lines indented under the one at `at`, up to the first line that is not indented more.
+ * Blank lines and other list items in between do not end them, as in a Markdown list.
+ */
+function subtasksOf(lines: string[], at: number): SubTask[] {
+  const base = indentOf(lines[at]);
+  const out: SubTask[] = [];
+  // The indents of the lines above, to tell how deep each one sits.
+  const stack: number[] = [base];
+  for (let line = at + 1; line < lines.length; line++) {
+    const raw = lines[line];
+    if (raw.trim() === "") continue;
+    const indent = indentOf(raw);
+    if (indent <= base) break;
+    while (stack.length > 1 && indent <= stack[stack.length - 1]) stack.pop();
+    stack.push(indent);
+    const m = raw.match(TASK);
+    if (!m || m[1] === "-") continue;
+    out.push({ line, raw, done: CLOSED.has(m[1]), body: beforeFields(m[2]), depth: stack.length - 1 });
+  }
+  return out;
+}
+
+/** How many subtasks are done, of those there are. */
+export function progress(subtasks: SubTask[]): { done: number; total: number } {
+  return { done: subtasks.filter((s) => s.done).length, total: subtasks.length };
 }
 
 /** A task's text up to the Tasks fields. */

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { evaluate } from "../src/checks.ts";
 import { STRINGS } from "../src/i18n.ts";
-import { classifyDue, parseDueTasks, plainLinks } from "../src/tasks.ts";
+import { classifyDue, parseDueTasks, plainLinks, progress } from "../src/tasks.ts";
 
 const note = [
   "# ToDo",
@@ -122,3 +122,36 @@ test("text without links, and brackets that are not links, are left alone", () =
   assert.equal(plainLinks("See [[#Heading]]"), "See Heading");
   assert.equal(plainLinks('[Spec](<C:/My Docs/spec.md> "title")'), "Spec");
 });
+
+test("task lines indented under a due task are its subtasks, up to the next line not indented more", () => {
+  const text = [
+    "- [ ] Get ready for the trip 📅 2026-12-10",
+    "    - [x] Book the room",
+    "    - [ ] Buy the tickets",
+    "\t\t- [ ] Pick the seats",
+    "",
+    "    - a note, not a task",
+    "    - [-] Cancelled step",
+    "    - [ ] [Pack](https://example.com)",
+    "- [ ] Next task",
+    "    - [ ] Not under the trip",
+  ].join("\r\n");
+  const [trip] = parseDueTasks(text, "Trip.md");
+  assert.deepEqual(
+    trip.subtasks.map((s) => [s.line, s.body, s.done, s.depth]),
+    [
+      [1, "Book the room", true, 1],
+      [2, "Buy the tickets", false, 1],
+      [3, "Pick the seats", false, 2],
+      [7, "[Pack](https://example.com)", false, 1],
+    ],
+  );
+  assert.equal(trip.subtasks[0].raw, "    - [x] Book the room");
+  assert.deepEqual(progress(trip.subtasks), { done: 1, total: 4 });
+});
+
+test("a due task without indented task lines has no subtasks", () => {
+  const [task] = parseDueTasks("- [ ] Alone 📅 2026-12-10\n- [ ] Sibling\n  more text", "a.md");
+  assert.deepEqual(task.subtasks, []);
+});
+

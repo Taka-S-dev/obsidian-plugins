@@ -600,3 +600,28 @@
   color: var(--text-on-accent);
   font-weight: var(--font-semibold);
 }
+
+/* "1/3" after a due task: how many of its subtasks are done; a click shows them under it. */
+.secretary-subtask-count {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--size-2-1);
+  margin-left: var(--size-4-2);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.secretary-subtask-count:hover {
+  color: var(--text-normal);
+}
+
+.secretary-subtask-count.is-complete {
+  color: var(--text-success);
+}
+
+/* Subtasks deeper than the first level are indented as in the note. */
+.secretary-subtasks .secretary-row {
+  padding-left: calc(var(--secretary-depth, 0) * var(--size-4-4));
+}

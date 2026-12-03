@@ -28,7 +28,8 @@ import type { QueueMessage } from "./queue.ts";
 import { dueReminders, formatReminder, later, markDone, parseReminders, removeReminder, reschedule, tomorrowAt, type Reminder } from "./reminders.ts";
 import { DEFAULT_SETTINGS, mergeSettings, SecretarySettingTab, type SecretarySettings } from "./settings.ts";
 import { defaultQueueDir, ensureQueueDir, listMessages, messageKey, readMessage, rejectMessage, removeMessage } from "./spool.ts";
-import { checkTask, parseDueTasks, setDue, type DueTask } from "./tasks.ts";
+import { checkTask, parseDueTasks, setDue, type DueTask, type SubTask } from "./tasks.ts";
+import { confirm } from "./confirm-modal.ts";
 import { DateModal } from "./date-modal.ts";
 import { AGENDA_VIEW, AgendaView } from "./agenda-view.ts";
 import { tasksToggle } from "./obsidian-internals.ts";
@@ -62,6 +63,8 @@ export default class Secretary extends Plugin {
   snapshot: Snapshot | null = null;
   /** What the panels last drew, so an unchanged check does not draw them again. */
   private shownKey = "";
+  /** Due tasks whose subtasks are shown under them, by note and line text, in the panel and the agenda. */
+  private openSubtasks = new Set<string>();
   private announced: Announced = { date: "", keys: [] };
   /** Reminders and inbox items checked off today from the panel or the alert, for Undo. */
   doneToday: DoneEntry[] = [];
@@ -670,11 +673,29 @@ export default class Secretary extends Plugin {
   }
 
   /**
-   * Checks a due task off from the panel. The Tasks plugin does it when it is there, so the done
-   * date and a repeating task's next one are written as it writes them; otherwise only the checkbox
-   * changes. Nothing is written if the line is no longer as the panel read it.
+   * Checks a due task off from the panel. With subtasks still open it asks first, as the task is
+   * likely not finished.
    */
   async completeTask(task: DueTask): Promise<void> {
+    const open = task.subtasks.filter((s) => !s.done).length;
+    if (open > 0) {
+      const t = this.s.panel;
+      if (!(await confirm(this.app, { title: t.openSubtasksTitle, body: t.openSubtasksBody(open), ok: t.markDone, cancel: t.cancel }))) return;
+    }
+    await this.completeLine(task);
+  }
+
+  /** Checks off a subtask from under its due task in the panel. */
+  completeSubtask(task: DueTask, sub: SubTask): Promise<void> {
+    return this.completeLine({ path: task.path, line: sub.line, raw: sub.raw });
+  }
+
+  /**
+   * Checks a task line off. The Tasks plugin does it when it is there, so the done date and a
+   * repeating task's next one are written as it writes them; otherwise only the checkbox changes.
+   * Nothing is written if the line is no longer as the panel read it.
+   */
+  private async completeLine(task: { path: string; line: number; raw: string }): Promise<void> {
     const file = this.app.vault.getAbstractFileByPath(task.path);
     let after: string | null = null;
     if (file instanceof TFile) {
@@ -738,6 +759,19 @@ export default class Secretary extends Plugin {
       console.error("[secretary] could not change a task line", e);
     }
     return ok;
+  }
+
+  /** Whether a due task's subtasks are shown under it. */
+  subtasksShown(task: DueTask): boolean {
+    return this.openSubtasks.has(subtasksKey(task));
+  }
+
+  /** Shows or hides a due task's subtasks, in the panel and the agenda alike. */
+  toggleSubtasks(task: DueTask): void {
+    const key = subtasksKey(task);
+    if (!this.openSubtasks.delete(key)) this.openSubtasks.add(key);
+    this.shownKey = "";
+    this.renderPanels();
   }
 
   /** Opens the note of a due task at its line. */
@@ -938,6 +972,11 @@ export default class Secretary extends Plugin {
       return ok;
     }, start).open();
   }
+}
+
+/** A due task, by its note and line text, so it stays open when lines above it move. */
+function subtasksKey(task: DueTask): string {
+  return `${task.path}|${task.raw}`;
 }
 
 /** An entry for a reminder or inbox line just checked off. */

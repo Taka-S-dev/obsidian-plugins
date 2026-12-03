@@ -1,12 +1,12 @@
 // Rows for a reminder and a due task, shared by the side panel and the agenda, so both act alike.
-import { Menu, setTooltip } from "obsidian";
+import { Menu, setIcon, setTooltip } from "obsidian";
 import type { Reminder } from "./reminders.ts";
-import { addDays, type DueTask } from "./tasks.ts";
+import { addDays, progress, type DueTask } from "./tasks.ts";
 import type Secretary from "./main";
 
 /**
  * A due task: its tag (days overdue, today, tomorrow, or the date) and text, with its links. A
- * click opens its line; Done, or its menu, checks it off, and the menu also moves its due date.
+ * click opens its line; Done, or its menu, checks it off, and the menu also moves its due date. With subtasks, "1/3" after the text shows them under the row.
  */
 export function dueRow(plugin: Secretary, body: HTMLElement, task: DueTask, tag: string, warn: boolean, today: string): void {
   const t = plugin.s.panel;
@@ -14,6 +14,19 @@ export function dueRow(plugin: Secretary, body: HTMLElement, task: DueTask, tag:
   const text = row.createDiv({ cls: "secretary-reminder-text" });
   text.createSpan({ cls: warn ? "secretary-time secretary-warning" : "secretary-time", text: tag });
   plugin.links.render(text.createSpan(), task.body);
+  const shown = task.subtasks.length > 0 && plugin.subtasksShown(task);
+  if (task.subtasks.length > 0) {
+    const { done, total } = progress(task.subtasks);
+    const chip = text.createSpan({ cls: ["secretary-subtask-count", ...(done === total ? ["is-complete"] : [])] });
+    setIcon(chip.createSpan({ cls: "secretary-fold-icon" }), shown ? "chevron-down" : "chevron-right");
+    chip.createSpan({ text: t.subtasks(done, total) });
+    chip.setAttr("aria-expanded", String(shown));
+    setTooltip(chip, t.subtasksTip(done, total));
+    chip.addEventListener("click", (event) => {
+      event.stopPropagation();
+      plugin.toggleSubtasks(task);
+    });
+  }
   row.setAttr("title", `${task.due}  ${task.path}`);
   row.addEventListener("click", () => void plugin.openTask(task));
   row.addEventListener("contextmenu", (event) => {
@@ -32,6 +45,28 @@ export function dueRow(plugin: Secretary, body: HTMLElement, task: DueTask, tag:
     event.stopPropagation();
     void plugin.completeTask(task);
   });
+  if (shown) subtaskRows(plugin, body, task);
+}
+
+/**
+ * The subtasks under a due task, indented as in the note. Open ones can be checked off; done ones
+ * are struck through. A click opens the line in the note.
+ */
+function subtaskRows(plugin: Secretary, body: HTMLElement, task: DueTask): void {
+  const t = plugin.s.panel;
+  const list = body.createDiv({ cls: "secretary-fold-body secretary-subtasks" });
+  for (const sub of task.subtasks) {
+    const row = list.createDiv({ cls: ["secretary-row", "secretary-clickable", "secretary-reminder", ...(sub.done ? ["secretary-done"] : [])] });
+    row.style.setProperty("--secretary-depth", String(sub.depth - 1));
+    plugin.links.render(row.createDiv({ cls: "secretary-reminder-text" }), sub.body);
+    row.addEventListener("click", () => void plugin.openTask({ ...task, line: sub.line }));
+    if (!sub.done) {
+      row.createEl("button", { text: t.done }).addEventListener("click", (event) => {
+        event.stopPropagation();
+        void plugin.completeSubtask(task, sub);
+      });
+    }
+  }
 }
 
 /**
