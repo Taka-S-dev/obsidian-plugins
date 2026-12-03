@@ -1,5 +1,5 @@
 import { watch, type FSWatcher } from "node:fs";
-import { FileSystemAdapter, getLanguage, normalizePath, Notice, Plugin, setTooltip, TAbstractFile, TFile } from "obsidian";
+import { FileSystemAdapter, FileView, getLanguage, MarkdownView, normalizePath, Notice, Plugin, setTooltip, TAbstractFile, TFile, type WorkspaceLeaf } from "obsidian";
 import {
   addBulletin,
   dismiss,
@@ -494,9 +494,7 @@ export default class Secretary extends Plugin {
 
   /** Opens the reminders note at the reminder's line. */
   async openReminder(r: Reminder): Promise<void> {
-    const file = this.app.vault.getAbstractFileByPath(this.remindersPath());
-    if (!(file instanceof TFile)) return;
-    await this.app.workspace.getLeaf(false).openFile(file, { eState: { line: r.line } });
+    await this.openLine(this.remindersPath(), r.line);
   }
 
   /** Opens the inbox note at the first unchecked line with this text (or at the top if it moved). */
@@ -1066,10 +1064,30 @@ export default class Secretary extends Plugin {
     return true;
   }
 
-  /** Opens a note at a line: a subtask under a due task or reminder. */
+  /**
+   * Opens a note at a line. A note already open in a tab is brought forward there, not opened
+   * again: opening it again in the tab showing it emptied a board view (a note shown as a kanban
+   * board) on the second click. A plain note view is scrolled to the line; other views stay as
+   * they are.
+   */
   async openLine(path: string, line: number): Promise<void> {
     const file = this.app.vault.getAbstractFileByPath(path);
     if (!(file instanceof TFile)) return;
+    let open: WorkspaceLeaf | null = null;
+    const { leftSplit, rightSplit } = this.app.workspace;
+    this.app.workspace.iterateAllLeaves((leaf) => {
+      // Tabs only: sidebar panes such as backlinks and the outline also hold the note they follow.
+      const root = leaf.getRoot();
+      if (open || root === leftSplit || root === rightSplit) return;
+      if (leaf.view instanceof FileView && leaf.view.file?.path === file.path) open = leaf;
+    });
+    const leaf = open as WorkspaceLeaf | null;
+    if (leaf) {
+      await this.app.workspace.revealLeaf(leaf);
+      this.app.workspace.setActiveLeaf(leaf, { focus: true });
+      if (leaf.view instanceof MarkdownView) leaf.setEphemeralState({ line });
+      return;
+    }
     await this.app.workspace.getLeaf(false).openFile(file, { eState: { line } });
   }
 
@@ -1101,9 +1119,7 @@ export default class Secretary extends Plugin {
     // A reminder opens for editing, as it does among the reminders.
     const r = this.reminderOf(task);
     if (r) return this.editReminder(r);
-    const file = this.app.vault.getAbstractFileByPath(task.path);
-    if (!(file instanceof TFile)) return;
-    await this.app.workspace.getLeaf(false).openFile(file, { eState: { line: task.line } });
+    await this.openLine(task.path, task.line);
   }
 
   /**
