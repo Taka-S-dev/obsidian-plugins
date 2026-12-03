@@ -28,7 +28,7 @@ import type { QueueMessage } from "./queue.ts";
 import { dueReminders, formatReminder, later, markDone, parseReminders, removeReminder, reschedule, tomorrowAt, type Reminder } from "./reminders.ts";
 import { DEFAULT_SETTINGS, mergeSettings, SecretarySettingTab, type SecretarySettings } from "./settings.ts";
 import { defaultQueueDir, ensureQueueDir, listMessages, messageKey, readMessage, rejectMessage, removeMessage } from "./spool.ts";
-import { checkTask, parseDueTasks, reminderTextFor, setDue, type DueTask, type SubTask } from "./tasks.ts";
+import { addSubtask, checkTask, parseDueTasks, reminderTextFor, setDue, type DueTask, type SubTask } from "./tasks.ts";
 import { confirm } from "./confirm-modal.ts";
 import { DateModal } from "./date-modal.ts";
 import { AGENDA_VIEW, AgendaView } from "./agenda-view.ts";
@@ -772,6 +772,24 @@ export default class Secretary extends Plugin {
     if (!this.openSubtasks.delete(key)) this.openSubtasks.add(key);
     this.shownKey = "";
     this.renderPanels();
+  }
+
+  /**
+   * Adds a subtask under a due task from the panel, typed in one line; its subtasks are then shown.
+   * Nothing is written if the task's line is no longer in its note as the panel read it.
+   */
+  promptSubtask(task: DueTask): void {
+    const t = this.s.panel;
+    const options = { title: t.addSubtaskTitle, hint: task.text, placeholder: t.subtaskPlaceholder, submit: this.s.capture.submit };
+    new LineModal(this.app, options, async (text) => {
+      if (!(await this.rewriteLine(task.path, (content) => addSubtask(content, task.line, task.raw, text)))) {
+        new Notice(t.dueChanged, NOTICE_MS);
+        return false;
+      }
+      this.openSubtasks.add(subtasksKey(task));
+      await this.tick();
+      return true;
+    }).open();
   }
 
   /**

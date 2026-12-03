@@ -42,6 +42,7 @@ export function dueRow(plugin: Secretary, body: HTMLElement, task: DueTask, tag:
     menu.addItem((i) => i.setTitle(t.pickDate).setIcon("calendar").onClick(() => plugin.pickTaskDate(task)));
     menu.addSeparator();
     menu.addItem((i) => i.setTitle(t.remindTask).setIcon("alarm-clock").onClick(() => plugin.remindTask(task)));
+    menu.addItem((i) => i.setTitle(t.addSubtask).setIcon("list-plus").onClick(() => plugin.promptSubtask(task)));
     menu.showAtMouseEvent(event);
   });
   row.createEl("button", { text: t.done }).addEventListener("click", (event) => {
@@ -53,7 +54,7 @@ export function dueRow(plugin: Secretary, body: HTMLElement, task: DueTask, tag:
 
 /**
  * The subtasks under a due task, indented as in the note. Open ones can be checked off; done ones
- * are struck through. A click opens the line in the note.
+ * are struck through. A click opens the line in the note. The last line adds another.
  */
 function subtaskRows(plugin: Secretary, body: HTMLElement, task: DueTask): void {
   const t = plugin.s.panel;
@@ -70,6 +71,10 @@ function subtaskRows(plugin: Secretary, body: HTMLElement, task: DueTask): void 
       });
     }
   }
+  const add = list.createDiv({ cls: "secretary-note secretary-clickable secretary-fold" });
+  setIcon(add.createSpan({ cls: "secretary-fold-icon" }), "plus");
+  add.createSpan({ text: t.addSubtaskTitle });
+  add.addEventListener("click", () => plugin.promptSubtask(task));
 }
 
 /**

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { evaluate } from "../src/checks.ts";
 import { STRINGS } from "../src/i18n.ts";
-import { classifyDue, parseDueTasks, plainLinks, progress, reminderTextFor } from "../src/tasks.ts";
+import { addSubtask, classifyDue, parseDueTasks, plainLinks, progress, reminderTextFor } from "../src/tasks.ts";
 
 const note = [
   "# ToDo",
@@ -160,4 +160,18 @@ test("a reminder for a due task links to its note unless the text already does",
   assert.equal(reminderTextFor(task, "[[Errands]]"), "Renew the passport [[Errands]]");
   const [linked] = parseDueTasks("- [ ] Read [[Errands]] again 📅 2026-12-10", "Errands.md");
   assert.equal(reminderTextFor(linked, "[[Errands]]"), "Read [[Errands]] again");
+});
+
+test("a subtask is added after the last line under the task, indented like the others", () => {
+  const note = ["- [ ] Trip 📅 2026-12-10", "    - [x] Book the room", "        - [ ] Pick a floor", "", "- [ ] Next"].join("\r\n");
+  assert.equal(
+    addSubtask(note, 0, "- [ ] Trip 📅 2026-12-10", " Buy the tickets "),
+    ["- [ ] Trip 📅 2026-12-10", "    - [x] Book the room", "        - [ ] Pick a floor", "    - [ ] Buy the tickets", "", "- [ ] Next"].join("\r\n"),
+  );
+});
+
+test("the first subtask goes one level under the task, and a moved task is still found", () => {
+  const note = "# Plan\n\t- [ ] Trip 📅 2026-12-10\n- [ ] Next";
+  assert.equal(addSubtask(note, 0, "\t- [ ] Trip 📅 2026-12-10", "Pack"), "# Plan\n\t- [ ] Trip 📅 2026-12-10\n\t\t- [ ] Pack\n- [ ] Next");
+  assert.equal(addSubtask("- [ ] Trip 📅 2026-12-10", 0, "- [ ] Trip", "Pack"), null);
 });

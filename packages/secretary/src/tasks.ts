@@ -106,6 +106,32 @@ function subtasksOf(lines: string[], at: number): SubTask[] {
   return out;
 }
 
+/**
+ * The note with a new open subtask added after the last line under the task, indented as its
+ * other subtasks are (one level deeper than the task when it has none yet). The task is looked
+ * for at its line, then anywhere, as it was read; null when it is no longer there.
+ */
+export function addSubtask(content: string, line: number, raw: string, text: string): string | null {
+  const lines = content.split("\n");
+  const plain = (i: number) => lines[i].replace(/\r$/, "");
+  const at = line < lines.length && plain(line) === raw ? line : lines.findIndex((_, i) => plain(i) === raw);
+  if (at < 0) return null;
+  const base = indentOf(raw);
+  let last = at;
+  let childIndent: string | null = null;
+  for (let i = at + 1; i < lines.length; i++) {
+    if (plain(i).trim() === "") continue;
+    if (indentOf(plain(i)) <= base) break;
+    childIndent ??= plain(i).match(/^\s*/)![0];
+    last = i;
+  }
+  const own = raw.match(/^\s*/)![0];
+  const indent = childIndent ?? own + (own.includes("\t") ? "\t" : "    ");
+  const eol = lines[at].endsWith("\r") ? "\r" : "";
+  lines.splice(last + 1, 0, `${indent}- [ ] ${text.trim()}${eol}`);
+  return lines.join("\n");
+}
+
 /** How many subtasks are done, of those there are. */
 export function progress(subtasks: SubTask[]): { done: number; total: number } {
   return { done: subtasks.filter((s) => s.done).length, total: subtasks.length };
