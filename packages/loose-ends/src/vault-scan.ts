@@ -50,6 +50,31 @@ export function emptyFolders(folders: string[], files: string[], ignore: string[
   return [...empty].filter((d) => !empty.has(parentOf(d))).sort();
 }
 
+/** Paths with the deepest first, so a folder comes after what is inside it; otherwise in the order given. */
+export function deepestFirst(paths: string[]): string[] {
+  const depth = (p: string) => p.split("/").length;
+  return [...paths].sort((a, b) => depth(b) - depth(a));
+}
+
+/** The folders inside `outer` at any depth, in tree order, with how far below it each is (1 for its own). */
+export function foldersInside(outer: string, folders: string[]): { path: string; depth: number }[] {
+  // Name by name, so a folder comes right before what is inside it ("a/b", "a/b/c", "a/b c").
+  const byName = (a: string, b: string) => {
+    const x = a.split("/");
+    const y = b.split("/");
+    for (let i = 0; i < Math.min(x.length, y.length); i++) {
+      const c = x[i].localeCompare(y[i]);
+      if (c !== 0) return c;
+    }
+    return x.length - y.length;
+  };
+  const base = outer.split("/").length;
+  return folders
+    .filter((d) => d.startsWith(`${outer}/`))
+    .sort(byName)
+    .map((path) => ({ path, depth: path.split("/").length - base }));
+}
+
 /**
  * Folders that will hold no file once `removed` are gone, of those holding one of them now: the
  * outermost of nested ones, sorted. A folder in `keep` (Obsidian's attachment folder), or one

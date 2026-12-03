@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ageOf, canvasFiles, emptyFolders, extensionOf, filterLinks, findMention, foldersEmptiedBy, groupLinks, inboundCounts, isBlankNote, isFileTarget, isIgnored, mentionKeys, parseFolders, sortFiles, unusedFiles } from "../src/vault-scan.ts";
+import { ageOf, canvasFiles, deepestFirst, emptyFolders, extensionOf, filterLinks, findMention, foldersEmptiedBy, foldersInside, groupLinks, inboundCounts, isBlankNote, isFileTarget, isIgnored, mentionKeys, parseFolders, sortFiles, unusedFiles } from "../src/vault-scan.ts";
 
 test("extensions are lower case, and a leading dot is not one", () => {
   assert.equal(extensionOf("a/b.PNG"), "png");
@@ -34,6 +34,21 @@ test("empty folders: only the outermost, and not ones holding a file deep down",
   const folders = ["a", "a/b", "a/b/c", "d", "d/e", "f", "keep"];
   const files = ["d/e/x.md", "top.md"];
   assert.deepEqual(emptyFolders(folders, files, ["keep"]), ["a", "f"]);
+});
+
+test("the folders inside an empty one, each right after the folder holding it", () => {
+  const folders = ["a", "a/b c", "a/b/c", "a/b", "ab", "a/d", "x/a/y"];
+  assert.deepEqual(foldersInside("a", folders), [
+    { path: "a/b", depth: 1 },
+    { path: "a/b/c", depth: 2 },
+    { path: "a/b c", depth: 1 },
+    { path: "a/d", depth: 1 },
+  ]);
+  assert.deepEqual(foldersInside("f", folders), []);
+});
+
+test("folders to trash go inside first, so each is still there when its turn comes", () => {
+  assert.deepEqual(deepestFirst(["a", "b", "a/x", "a/x/y"]), ["a/x/y", "a/x", "a", "b"]);
 });
 
 test("a canvas lists the files on its cards", () => {

@@ -1,10 +1,10 @@
-import { ButtonComponent, DropdownComponent, ItemView, Keymap, Menu, Modal, Notice, SearchComponent, setIcon, TFile, TFolder, type App, type TAbstractFile, type WorkspaceLeaf } from "obsidian";
+import { ButtonComponent, DropdownComponent, ItemView, Keymap, Menu, Modal, Notice, SearchComponent, setIcon, setTooltip, TFile, TFolder, type App, type TAbstractFile, type WorkspaceLeaf } from "obsidian";
 import { checkPaths, hostOf, neverContact, rootOf, type PathStatus } from "./check-path.ts";
 import type { Strings } from "./i18n.ts";
 import { countListed, withoutIgnored, type Ignored, type Kind } from "./ignored.ts";
 import type LooseEnds from "./main.ts";
 import { stillBlank, stillEmpty, stillUnused, type LinkAt, type Report } from "./scan.ts";
-import { ageOf, extensionOf, filterLinks, foldersEmptiedBy, groupLinks, sortFiles, type FileOrder, type LinkGrouping } from "./vault-scan.ts";
+import { ageOf, deepestFirst, extensionOf, filterLinks, foldersEmptiedBy, foldersInside, groupLinks, sortFiles, type FileOrder, type LinkGrouping } from "./vault-scan.ts";
 
 export const VIEW_TYPE = "loose-ends";
 
@@ -57,6 +57,8 @@ export class LooseEndsView extends ItemView {
   private query = new Map<Kind, string>();
   private grouping: LinkGrouping = "target";
   private shown = new Map<Kind, number>();
+  /** Items whose `inner` list is open; closed at first. */
+  private opened = new Set<string>();
 
   constructor(leaf: WorkspaceLeaf, private plugin: LooseEnds) {
     super(leaf);
@@ -208,13 +210,26 @@ export class LooseEndsView extends ItemView {
       case "unused":
         this.unusedBody(panel, r);
         break;
-      case "empty":
-        this.selectable(panel, "empty", r.empty, new Set(), null, (row, path) => {
-          this.entry(row, path, folderOf(path));
-          this.ignoreButton(row, { kind: "empty", key: path });
-          new ButtonComponent(row).setIcon("trash-2").setTooltip(s.trash).onClick(() => this.confirmTrash([path]));
-        });
+      case "empty": {
+        // The empty folders inside each one are shown under it, ticked with it, as they go with it.
+        const folders = this.app.vault.getAllLoadedFiles().flatMap((f) => (f instanceof TFolder && !f.isRoot() ? [f.path] : []));
+        // The folders inside go first, each on its own, so the count and the list say all that goes.
+        const withInside = (path: string) => deepestFirst([path, ...foldersInside(path, folders).map((i) => i.path)]);
+        this.selectable(
+          panel,
+          "empty",
+          r.empty,
+          new Set(),
+          null,
+          (row, path) => {
+            this.entry(row, path, folderOf(path));
+            this.ignoreButton(row, { kind: "empty", key: path });
+            new ButtonComponent(row).setIcon("trash-2").setTooltip(s.trash).onClick(() => this.confirmTrash(withInside(path)));
+          },
+          (path) => foldersInside(path, folders),
+        );
         break;
+      }
       case "blankNotes":
         this.blankBody(panel, r);
         break;
@@ -276,7 +291,9 @@ export class LooseEndsView extends ItemView {
 
   /**
    * A list to tick: "Select all" and "Move N selected to trash" above it, then a row with a box for
-   * each item, filled by `draw`.
+   * each item, filled by `draw`. An item with an `inner` list says how many, and opens with its
+   * arrow to show them under its name, each with a box of its own. Ticking the item ticks them
+   * along with it.
    */
   private selectable(
     body: HTMLElement,
@@ -285,9 +302,11 @@ export class LooseEndsView extends ItemView {
     notInAll: Set<string>,
     extra: ((bar: HTMLElement) => void) | null,
     draw: (row: HTMLElement, path: string) => void,
+    inner: (path: string) => { path: string; depth: number }[] = () => [],
   ): void {
     const s = this.plugin.s;
-    const listed = new Set(paths);
+    const inners = new Map(paths.map((p) => [p, inner(p)]));
+    const listed = new Set([...paths, ...[...inners.values()].flat().map((i) => i.path)]);
     const sel = new Set([...(this.selected.get(key) ?? [])].filter((p) => listed.has(p)));
     this.selected.set(key, sel);
 
@@ -296,11 +315,23 @@ export class LooseEndsView extends ItemView {
     const all = label.createEl("input", { type: "checkbox" });
     label.appendText(s.selectAll);
     if (extra) extra(bar.createDiv({ cls: "loose-ends-select-extra" }));
-    const trash = new ButtonComponent(bar).setWarning().onClick(() => this.confirmTrash([...sel]));
     const boxes = new Map<string, HTMLInputElement>();
+    // A ticked item takes what is inside it along: those are shown ticked, and cannot be unticked.
+    const within = (p: string) => [...sel].some((q) => p.startsWith(`${q}/`));
+    const innerBoxes = new Map<string, HTMLInputElement>();
+    // All that goes: what is ticked, and what is inside it, inside first.
+    const going = () => deepestFirst([...sel, ...[...innerBoxes.keys()].filter(within)]);
+    const trash = new ButtonComponent(bar).setWarning().onClick(() => this.confirmTrash(going()));
     const update = () => {
+      for (const [p, box] of innerBoxes) {
+        const along = within(p);
+        box.checked = along || sel.has(p);
+        box.disabled = along;
+        const line = box.parentElement;
+        if (line) setTooltip(line, along ? s.goesWith : "");
+      }
       // Shown only once something is ticked, so an unused list does not carry a red button.
-      trash.setButtonText(s.trashSelected(sel.size));
+      trash.setButtonText(s.trashSelected(going().length));
       trash.buttonEl.toggle(sel.size > 0);
       const everyone = paths.filter((p) => !notInAll.has(p));
       all.checked = everyone.length > 0 && everyone.every((p) => sel.has(p));
@@ -309,9 +340,12 @@ export class LooseEndsView extends ItemView {
     all.addEventListener("change", () => {
       if (all.checked) paths.filter((p) => !notInAll.has(p)).forEach((p) => sel.add(p));
       else sel.clear();
+      for (const p of [...sel]) if (within(p)) sel.delete(p);
       for (const [p, box] of boxes) box.checked = sel.has(p);
       update();
     });
+    // Arrows line up: a row with nothing inside keeps the space of one.
+    const arrows = [...inners.values()].some((l) => l.length > 0);
     for (const path of paths) {
       const row = body.createDiv({ cls: "loose-ends-row" });
       const box = row.createEl("input", { type: "checkbox", cls: "loose-ends-box" });
@@ -319,12 +353,85 @@ export class LooseEndsView extends ItemView {
       box.addEventListener("change", () => {
         if (box.checked) sel.add(path);
         else sel.delete(path);
+        // What is inside now goes along with it, so it is not counted twice.
+        if (box.checked) for (const p of [...sel]) if (p.startsWith(`${path}/`)) sel.delete(p);
         update();
       });
       boxes.set(path, box);
+      const items = inners.get(path) ?? [];
+      const arrow = arrows ? row.createDiv({ cls: "loose-ends-arrow" }) : null;
       draw(row, path);
+      if (!arrow || items.length === 0) continue;
+      const main = row.querySelector<HTMLElement>(".loose-ends-main");
+      if (!main) continue;
+      main.createDiv({ cls: "loose-ends-note", text: s.inside(items.length) });
+      // Under the item's name, as its contents: no boxes of their own, as they go with it.
+      const tree = main.createDiv({ cls: "loose-ends-inner-list" });
+      for (const item of items) {
+        const line = this.innerEntry(tree, item.path, item.depth);
+        const inner = createEl("input", { type: "checkbox", cls: "loose-ends-box" });
+        line.prepend(inner);
+        // The box is the line's own: ticking it does not open the folder or the row's.
+        inner.addEventListener("click", (e) => e.stopPropagation());
+        inner.addEventListener("change", () => {
+          if (inner.checked) sel.add(item.path);
+          else sel.delete(item.path);
+          if (inner.checked) for (const p of [...sel]) if (p.startsWith(`${item.path}/`)) sel.delete(p);
+          update();
+        });
+        innerBoxes.set(item.path, inner);
+      }
+      const show = () => {
+        const open = this.opened.has(path);
+        setIcon(arrow, open ? "chevron-down" : "chevron-right");
+        arrow.setAttrs({ role: "button", tabindex: "0", "aria-expanded": String(open), "aria-label": s.inside(items.length) });
+        tree.toggle(open);
+      };
+      const flip = () => {
+        if (!this.opened.delete(path)) this.opened.add(path);
+        show();
+      };
+      arrow.addClass("is-clickable");
+      arrow.addEventListener("click", flip);
+      arrow.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        e.preventDefault();
+        flip();
+      });
+      show();
     }
     update();
+  }
+
+  /**
+   * A folder inside a listed one, on a line of its own under the listed one's name. It acts as an
+   * entry does, without reaching the row it sits in.
+   */
+  private innerEntry(tree: HTMLElement, path: string, depth: number): HTMLElement {
+    const line = tree.createDiv({ cls: "loose-ends-inner", attr: { tabindex: "0", role: "button" } });
+    line.style.setProperty("--loose-ends-depth", String(depth - 1));
+    setIcon(line.createSpan({ cls: "loose-ends-inner-icon" }), "folder");
+    line.createSpan({ text: path.slice(path.lastIndexOf("/") + 1) });
+    line.addEventListener("click", (e) => {
+      e.stopPropagation();
+      this.show(path, e);
+    });
+    line.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      e.preventDefault();
+      e.stopPropagation();
+      this.show(path, e);
+    });
+    line.addEventListener("contextmenu", (e) => {
+      const target = this.app.vault.getAbstractFileByPath(path);
+      if (!target) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const menu = new Menu();
+      this.app.workspace.trigger("file-menu", menu, target, "loose-ends", this.leaf);
+      menu.showAtMouseEvent(e);
+    });
+    return line;
   }
 
   /**

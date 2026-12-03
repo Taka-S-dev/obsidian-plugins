@@ -227,6 +227,38 @@
   padding-left: var(--size-4-8);
 }
 
+/* The empty folders inside a listed one, under its name, joined to it by a line as in the file explorer. */
+.loose-ends-inner-list {
+  margin-top: 2px;
+  border-left: 1px solid var(--background-modifier-border);
+}
+
+.loose-ends-inner {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-1);
+  padding: 1px var(--size-4-2);
+  padding-left: calc(var(--size-4-2) + var(--loose-ends-depth, 0) * 16px);
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  border-radius: var(--radius-s);
+  cursor: pointer;
+}
+
+.loose-ends-inner:hover {
+  color: var(--text-normal);
+  background: var(--background-modifier-hover);
+}
+
+.loose-ends-inner-icon {
+  display: flex;
+}
+
+.loose-ends-inner-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
 .loose-ends-main .loose-ends-warning {
   margin-top: 2px;
   font-size: var(--font-ui-smaller);
