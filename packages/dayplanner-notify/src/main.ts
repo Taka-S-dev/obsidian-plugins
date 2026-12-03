@@ -1,6 +1,7 @@
 import { getLanguage, normalizePath, Notice, Plugin, TFile } from "obsidian";
 import { TaskStartModal } from "./alert-modal";
 import { beep, bringToFront } from "./attention";
+import { inMainWindow, workingInPopout } from "./main-window";
 import { stringsFor, type Strings } from "./i18n";
 import { formatTaskStartTitle, parseTaskStartTitle, type TaskStart } from "./match";
 import { companionBlocks, listBlocks, rescheduleBlock, restoreLine, startMinutesOf } from "./reschedule";
@@ -155,7 +156,9 @@ export default class DayPlannerNotify extends Plugin {
     // The block lives in the note of the day it fired, even if the button is pressed after midnight.
     const firedOn = options.firedOn ?? window.moment();
     if (!quiet) {
-      bringToFront(s.frontMode);
+      // While a popout window is being worked in (perhaps shared on screen), Obsidian is not
+      // brought forward over it; the taskbar button flashes and the alert waits in the main window.
+      bringToFront(s.frontMode === "front" && workingInPopout() ? "flash" : s.frontMode);
       if (s.sound) beep(s.volume);
     }
 
@@ -177,7 +180,7 @@ export default class DayPlannerNotify extends Plugin {
       },
     });
     this.modals.add(modal);
-    modal.open();
+    inMainWindow(() => modal.open());
 
     if (!quiet && s.repeatSeconds > 0 && s.maxRepeats > 0) {
       let count = 0;

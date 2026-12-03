@@ -12,6 +12,7 @@ When Day Planner announces a task start (its `Task started: …` notification), 
 - Plays a short beep
 - Opens an alert with the task, its time, and buttons to postpone it (+15 / +30 / +45 / +60 min), open the note, or dismiss it
 - Repeats the beep and flashes the taskbar until the alert is closed (without stealing focus again)
+- Shows the alert in Obsidian's main window even while a popout window is being worked in; Obsidian is then not brought forward over the popout (which may be shared on screen), and the taskbar flashes instead
 - Keeps the alert open until you close it with OK, × or Esc; a click outside it only shakes it
 
 Day Planner decides when a task starts; this plugin has no scheduling of its own.
