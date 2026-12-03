@@ -25,7 +25,7 @@ import { ReminderAlert } from "./reminder-alert.ts";
 import { beep, bringToFront } from "./attention.ts";
 import { PANEL_VIEW, SecretaryPanel } from "./panel.ts";
 import type { QueueMessage } from "./queue.ts";
-import { dueReminders, formatReminder, later, markDone, parseReminders, removeReminder, reschedule, tomorrowAt, type Reminder } from "./reminders.ts";
+import { dueReminders, formatReminder, formatTask, isReminderLine, reminderDueTasks, later, markDone, parseReminders, removeReminder, reschedule, tomorrowAt, type Reminder } from "./reminders.ts";
 import { DEFAULT_SETTINGS, mergeSettings, SecretarySettingTab, type SecretarySettings } from "./settings.ts";
 import { defaultQueueDir, ensureQueueDir, listMessages, messageKey, readMessage, rejectMessage, removeMessage } from "./spool.ts";
 import { addSubtask, addUnder, checkTask, removeBlock, uncheckTask, parseDueTasks, reminderTextFor, setDue, type DueTask, type SubTask, type SubtaskHost } from "./tasks.ts";
@@ -413,13 +413,16 @@ export default class Secretary extends Plugin {
     const today = ymd(now);
     const inboxText = await this.readNote(this.inboxPath());
     const remindersText = await this.readNote(this.remindersPath());
-    const dueTasks = await this.collectDueTasks();
+    const collected = await this.collectDueTasks();
     if (!this.active) return;
 
+    const reminders = remindersText === null ? null : parseReminders(remindersText);
+    // Reminders with a due date count as due tasks too; the panel lists each in one place.
+    const dueTasks = collected === null ? null : [...collected, ...reminderDueTasks(reminders ?? [], this.remindersPath())];
     const snap: Snapshot = {
       now,
       inbox: inboxText === null ? null : openItems(inboxText),
-      reminders: remindersText === null ? null : parseReminders(remindersText),
+      reminders,
       bulletins: this.bulletins,
       rejected: this.rejected,
       dueTasks,
@@ -482,7 +485,8 @@ export default class Secretary extends Plugin {
           continue;
         }
       }
-      out.push(...entry.tasks);
+      // A reminder with a due date is listed with the reminders, not a second time here.
+      out.push(...(file.path === this.remindersPath() ? entry.tasks.filter((t) => !isReminderLine(t.raw)) : entry.tasks));
     }
     for (const path of [...this.dueCache.keys()]) if (!seen.has(path)) this.dueCache.delete(path);
     return out;
@@ -529,14 +533,14 @@ export default class Secretary extends Plugin {
       addVault: async (files) => this.attachVaultFiles((await current()) ?? r, files),
       remove: (att) => this.detachFile(att),
     };
-    const start = { title: c.editTitle, submit: c.save, text: r.text, date: r.date, time: r.time, subtasks, attachments };
+    const start = { title: c.editTitle, submit: c.save, text: r.text, date: r.date, time: r.time, due: r.due, subtasks, attachments };
     new ReminderModal(
       this.app,
       c,
-      async (date, time, text) => {
+      async (date, time, text, due) => {
         let ok = false;
         try {
-          ok = await this.updateReminder(r, (content) => reschedule(content, r, date, time, text));
+          ok = await this.updateReminder(r, (content) => reschedule(content, r, date, time, text, due));
         } catch (e) {
           console.error("[secretary] could not change a reminder", e);
         }
@@ -669,15 +673,16 @@ export default class Secretary extends Plugin {
    */
   remindFromInbox(text: string): void {
     const c = this.s.capture;
-    const start = { title: c.fromInboxTitle, text: withoutStamp(text), date: ymd(new Date()), time: "" };
+    const start = { title: c.fromInboxTitle, text: withoutStamp(text), date: ymd(new Date()), time: "", taskAllowed: true };
     new ReminderModal(
       this.app,
       c,
-      async (date, time, body) => {
-        const ok = await this.appendLine(this.remindersPath(), this.s.remindersHeader, formatReminder(date, time, body));
+      async (date, time, body, due) => {
+        const line = time ? formatReminder(date, time, body, due) : formatTask(body, due);
+        const ok = await this.appendLine(this.remindersPath(), this.s.remindersHeader, line);
         if (!ok) return false;
         const removed = await this.removeInboxItem(text);
-        new Notice(removed ? c.movedToReminder(date, time, body) : c.inboxKept);
+        new Notice(removed ? (time ? c.movedToReminder(date, time, body) : c.taskAdded(due, body)) : c.inboxKept);
         await this.tick();
         return true;
       },
@@ -739,7 +744,15 @@ export default class Secretary extends Plugin {
    * likely not finished.
    */
   async completeTask(task: DueTask): Promise<void> {
+    const r = this.reminderOf(task);
+    if (r) return this.completeReminder(r);
     if (await this.confirmOpenSubtasks(task.subtasks)) await this.completeLine(task);
+  }
+
+  /** The reminder a due task stands for (see reminderDueTasks); null for any other task. */
+  private reminderOf(task: DueTask): Reminder | null {
+    if (!task.remindAt) return null;
+    return this.snapshot?.reminders?.find((r) => r.line === task.line && r.raw === task.raw) ?? null;
   }
 
   /** True when there are no open subtasks, or when it is confirmed that the task is done anyway. */
@@ -1073,8 +1086,8 @@ export default class Secretary extends Plugin {
     new ReminderModal(
       this.app,
       c,
-      async (date, time, text) => {
-        const ok = await this.appendLine(this.remindersPath(), this.s.remindersHeader, formatReminder(date, time, text));
+      async (date, time, text, due) => {
+        const ok = await this.appendLine(this.remindersPath(), this.s.remindersHeader, formatReminder(date, time, text, due));
         if (ok) new Notice(c.reminderAdded(date, time, text));
         await this.tick();
         return ok;
@@ -1085,6 +1098,9 @@ export default class Secretary extends Plugin {
 
   /** Opens the note of a due task at its line. */
   async openTask(task: DueTask): Promise<void> {
+    // A reminder opens for editing, as it does among the reminders.
+    const r = this.reminderOf(task);
+    if (r) return this.editReminder(r);
     const file = this.app.vault.getAbstractFileByPath(task.path);
     if (!(file instanceof TFile)) return;
     await this.app.workspace.getLeaf(false).openFile(file, { eState: { line: task.line } });
@@ -1124,12 +1140,12 @@ export default class Secretary extends Plugin {
         // The reminder modal opens over the alert, filled with the reminder and an hour from now.
         pick: (r) =>
           new Promise<boolean | null>((resolve) => {
-            const start = { title: this.s.alert.pickTitle, submit: this.s.capture.save, text: r.text, ...later(new Date(), 60) };
+            const start = { title: this.s.alert.pickTitle, submit: this.s.capture.save, text: r.text, due: r.due, ...later(new Date(), 60) };
             new ReminderModal(
               this.app,
               this.s.capture,
-              async (date, time, text) => {
-                const ok = await this.updateReminder(r, (content) => reschedule(content, r, date, time, text));
+              async (date, time, text, due) => {
+                const ok = await this.updateReminder(r, (content) => reschedule(content, r, date, time, text, due));
                 resolve(ok);
                 return true;
               },
@@ -1275,10 +1291,12 @@ export default class Secretary extends Plugin {
   /** Adds a reminder; date fills the date field (from a day in the agenda), today otherwise. */
   openReminderModal(date?: string): void {
     const c = this.s.capture;
-    const start = date ? { title: c.reminderTitle, text: "", date, time: "" } : undefined;
-    new ReminderModal(this.app, c, async (date, time, text) => {
-      const ok = await this.appendLine(this.remindersPath(), this.s.remindersHeader, formatReminder(date, time, text));
-      if (ok) new Notice(c.reminderAdded(date, time, text));
+    const start = { title: c.reminderTitle, text: "", date: date ?? ymd(new Date()), time: "", taskAllowed: true };
+    new ReminderModal(this.app, c, async (date, time, text, due) => {
+      const line = time ? formatReminder(date, time, text, due) : formatTask(text, due);
+      const ok = await this.appendLine(this.remindersPath(), this.s.remindersHeader, line);
+      if (ok) new Notice(time ? c.reminderAdded(date, time, text) : c.taskAdded(due, text));
+      if (ok && !time) await this.tick();
       return ok;
     }, start).open();
   }

@@ -42,6 +42,19 @@
   overflow-wrap: anywhere;
 }
 
+/* The reminder's date and time side by side, under "Remind me". */
+.secretary-reminder-at {
+  gap: var(--size-4-2);
+}
+
+/* "Due 12/31" after a reminder's text, in the panel and the alert. */
+.secretary-due-by {
+  margin-left: var(--size-4-2);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  white-space: nowrap;
+}
+
 /* The subtasks in the reminder's edit dialog, changed in place. */
 .secretary-modal-subtasks {
   margin-top: var(--size-4-3);

@@ -22,7 +22,7 @@ The interface follows Obsidian's language setting (Japanese for Japanese, Englis
 ## What it does
 
 - **Add to inbox**: a one-line input appends `- [ ] 2026-11-20 10:32 text` to the end of the inbox. The idea is to add without deciding where things belong, then sort them later in one go.
-- **Add a reminder**: write what to be reminded of and pick the date (today by default) and time from the calendar and clock. The clock button opens a list of hours and minutes (in fives) that stops at its ends rather than going round from 23 to 0; any other minute can be typed in the field. Text that starts with a time, `15:00 text` (today, or tomorrow once 15:00 has passed) or `2026-11-21 09:30 text`, fills them in, so it can be typed in one go. A line under the fields says when it will go off.
+- **Add a reminder**: write what to be reminded of and, under **Remind me**, pick the date (today by default) and time from the calendar and clock. The clock button opens a list of hours and minutes (in fives) that stops at its ends rather than going round from 23 to 0; any other minute can be typed in the field. Text that starts with a time, `15:00 text` (today, or tomorrow once 15:00 has passed) or `2026-11-21 09:30 text`, fills them in, so it can be typed in one go. A line under the fields says when it will go off. An optional **Due date** is written after the text as `📅 YYYY-MM-DD`, as the Tasks plugin writes it; with a due date and no time, it is added as a task due that day, with no reminder.
 - **Queue**: takes messages that other programs drop in. See "Queue" below for the contract.
 - **Heartbeat**: every minute (and right away when the queue or the notes change):
   - routes queued messages to notices, reminders or the inbox;
@@ -99,6 +99,8 @@ Move-Item (Join-Path $dir ".$name.tmp") (Join-Path $dir $name)
 - [ ] 2026-11-20 15:00 Renew the car insurance
 - [ ] 2026-11-21 09:30 Check the filing deadline
     - [ ] Gather the forms
+- [ ] 2026-12-16 21:00 Pick the gifts 📅 2026-12-31
+- [ ] Renew the passport 📅 2027-01-31
 - [x] 2026-11-19 17:00 Already announced
 ```
 
@@ -106,6 +108,7 @@ Move-Item (Join-Path $dir ".$name.tmp") (Join-Path $dir $name)
 - One line per reminder. Only lines shaped `- [ ] YYYY-MM-DD HH:MM text` are read; lines without a date, or with an impossible date or time, are ignored. Lines can be added by hand too.
 - When it is due, the reminder shows in the alert (see above) and stays unchecked until it is dealt with: **Done**, in the alert or later in the panel, turns its `[ ]` into `[x]`, and moving it later rewrites its date and time. If the line differs from when it was read (edited or moved meanwhile), it is left alone and the alert says so.
 - Reminders whose time passed while Obsidian was closed are announced when it opens, marked with their original date and time.
+- A reminder can have a due date (`📅`): the panel and the alert show "due 12/31" after it, in orange once it has passed. It counts with the due dates in the status bar and the summaries, but the panel lists it once: with the reminders, or with the due dates (marked with when it reminds) once its due date is tomorrow or sooner, unless it reminds today. A click there opens it as a reminder. A line with a due date and no time is a task, not a reminder, and shows with the due dates; the note is then also a place for tasks that belong to no other note.
 - Task lines indented under a reminder are its subtasks, shown in the panel as a due task's are: "1/3" after its text lists them, and **Add a subtask…** in its right-click menu writes one. The dialog that opens when a reminder in the panel is clicked lists them too, with checkboxes, a delete button and a field that adds one on Enter; these changes are written at once, while **Save** covers the text, date and time. The alert lists the ones not done yet under the reminder's text. Marking a reminder done in the panel while subtasks are open asks first, and deleting it deletes them with it (Undo puts them all back).
 - Files can be attached to a reminder in that dialog: **Attach a file…**, or drop or paste files anywhere on it (from the computer or from Obsidian's file list). Each goes on its own line under the reminder, `- 📎 [[file]]`, and the panel shows a paperclip with their count, the alert lists them, and a click opens one.
   - A file from outside the vault (or a pasted picture) is copied into the attachments folder (`添付` or `Attachments` next to the reminders note, or the one in settings); a file already in the vault is only linked.

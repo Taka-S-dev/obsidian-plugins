@@ -11,6 +11,10 @@ import {
   parseReminderInput,
   parseReminders,
   removeReminder,
+  formatTask,
+  isReminderLine,
+  listedAsDue,
+  reminderDueTasks,
   reschedule,
   tomorrowAt,
   upcomingToday,
@@ -108,8 +112,8 @@ test("daysFrom counts calendar days from today", () => {
 
 test("checkReminder takes the modal's fields and refuses what cannot go off", () => {
   const now = new Date(2026, 10, 20, 14, 0);
-  assert.deepEqual(checkReminder(" 歯医者に\n電話 ", "2026-11-20", "15:00", now), { ok: true, date: "2026-11-20", time: "15:00", text: "歯医者に 電話" });
-  assert.deepEqual(checkReminder("x", "2026-11-21", "09:30:00", now), { ok: true, date: "2026-11-21", time: "09:30", text: "x" });
+  assert.deepEqual(checkReminder(" 歯医者に\n電話 ", "2026-11-20", "15:00", now), { ok: true, date: "2026-11-20", time: "15:00", text: "歯医者に 電話", due: "" });
+  assert.deepEqual(checkReminder("x", "2026-11-21", "09:30:00", now), { ok: true, date: "2026-11-21", time: "09:30", text: "x", due: "" });
   assert.deepEqual(checkReminder("  ", "2026-11-20", "15:00", now), { ok: false, reason: "text" });
   assert.deepEqual(checkReminder("x", "", "15:00", now), { ok: false, reason: "date" });
   assert.deepEqual(checkReminder("x", "2026-02-30", "15:00", now), { ok: false, reason: "date" });
@@ -173,4 +177,42 @@ test("a subtask is added under a reminder", () => {
     addSubtask(note, trip.line, trip.raw, "Print the tickets"),
     ["- [ ] 2026-11-21 10:00 Pack for the trip", "    - [ ] Print the tickets", "- [ ] 2026-11-22 09:00 Water the plants"].join("\n"),
   );
+});
+
+test("a reminder can have a due date, kept when it is moved", () => {
+  const note = ["- [ ] 2026-12-16 21:00 Pick the gifts 📅 2026-12-31", "- [ ] Renew the passport 📅 2027-01-31", "- [ ] 2026-12-17 08:00 Odd 📅 2026-02-30"].join("\n");
+  const list = parseReminders(note);
+  assert.deepEqual(list.map((r) => [r.text, r.due]), [["Pick the gifts", "2026-12-31"], ["Odd 📅 2026-02-30", ""]]);
+  assert.equal(reschedule(note, list[0], "2026-12-18", "09:00")!.split("\n")[0], "- [ ] 2026-12-18 09:00 Pick the gifts 📅 2026-12-31");
+  assert.equal(reschedule(note, list[0], "2026-12-18", "09:00", "Pick the gifts", "")!.split("\n")[0], "- [ ] 2026-12-18 09:00 Pick the gifts");
+  assert.equal(formatReminder("2026-12-16", "21:00", "Pick the gifts", "2026-12-31"), "- [ ] 2026-12-16 21:00 Pick the gifts 📅 2026-12-31");
+  assert.equal(formatTask("Renew the passport", "2027-01-31"), "- [ ] Renew the passport 📅 2027-01-31");
+  assert.ok(isReminderLine(list[0].raw) && !isReminderLine("- [ ] Renew the passport 📅 2027-01-31"));
+});
+
+test("no time with a due date is a task, where that is allowed", () => {
+  const now = at(20, 12, 0);
+  assert.deepEqual(checkReminder("Renew", "2026-11-20", "", now, "2027-01-31", true), { ok: true, date: "", time: "", text: "Renew", due: "2027-01-31" });
+  assert.deepEqual(checkReminder("Renew", "2026-11-20", "", now, "", true), { ok: false, reason: "timeOrDue" });
+  assert.deepEqual(checkReminder("Renew", "2026-11-20", "", now, "2027-01-31"), { ok: false, reason: "time" });
+  assert.deepEqual(checkReminder("Renew", "2026-11-20", "13:00", now, "2027-02-30"), { ok: false, reason: "due" });
+  assert.deepEqual(checkReminder("Renew", "2026-11-20", "13:00", now, "2027-01-31"), { ok: true, date: "2026-11-20", time: "13:00", text: "Renew", due: "2027-01-31" });
+});
+
+test("a reminder with a due date counts as a due task, listed once", () => {
+  const now = at(20, 12, 0);
+  const note = [
+    "- [ ] 2026-11-25 09:00 Far reminder, due tomorrow 📅 2026-11-21",
+    "- [ ] 2026-11-20 18:00 Reminds today, due today 📅 2026-11-20",
+    "- [ ] 2026-11-25 09:00 Due later 📅 2026-11-30",
+    "- [x] 2026-11-19 09:00 Done 📅 2026-11-19",
+  ].join("\n");
+  const list = parseReminders(note);
+  const tasks = reminderDueTasks(list, "R.md");
+  assert.deepEqual(tasks.map((t) => [t.text, t.due, t.remindAt]), [
+    ["Far reminder, due tomorrow", "2026-11-21", { date: "2026-11-25", time: "09:00" }],
+    ["Reminds today, due today", "2026-11-20", { date: "2026-11-20", time: "18:00" }],
+    ["Due later", "2026-11-30", { date: "2026-11-25", time: "09:00" }],
+  ]);
+  assert.deepEqual(list.map((r) => listedAsDue(r, now)), [true, false, false, false]);
 });

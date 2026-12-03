@@ -3,7 +3,7 @@ import { unread } from "./bulletins.ts";
 import { doneLabel, type DoneKind } from "./done-today.ts";
 import { shortDate, splitStamp } from "./inbox.ts";
 import { tabHeaderEl } from "./obsidian-internals.ts";
-import { dueReminders, laterDays, upcomingToday, type Reminder } from "./reminders.ts";
+import { dueReminders, laterDays, listedAsDue, upcomingToday, type Reminder } from "./reminders.ts";
 import { classifyDue, daysBetween, type DueTask } from "./tasks.ts";
 import { dueRow, reminderRow } from "./rows.ts";
 import { weekday } from "./agenda.ts";
@@ -130,7 +130,7 @@ export class SecretaryPanel extends ItemView {
       const dBody = this.section(area, { icon: "calendar-clock", title: t.due, count: 0, buttons: [] });
       dBody.createDiv({ cls: "secretary-empty", text: t.dueOff });
     } else {
-      const due = classifyDue(snap?.dueTasks ?? [], now);
+      const due = classifyDue(panelDue(snap?.dueTasks ?? [], now), now);
       // Overdue ones say by how many days, so a long-forgotten one stands out from yesterday's.
       const rows: [DueTask, string, boolean][] = [
         ...due.overdue.map((d): [DueTask, string, boolean] => [d, t.overdueDays(daysBetween(d.due, ymd(now))), true]),
@@ -169,7 +169,7 @@ export class SecretaryPanel extends ItemView {
     // the note (to delete it there). Done checks it off.
     for (const r of upcoming) reminderRow(this.plugin, rBody, r, when(r, ymd(now)), passed.includes(r));
     // Reminders on later days are counted on one line and listed, soonest first, when it is opened.
-    const later = laterDays(reminders, now).sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
+    const later = laterDays(reminders, now).filter((r) => !listedAsDue(r, now)).sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
     if (later.length > 0) {
       this.fold(rBody, "reminders-later", t.later(later.length), (body) => {
         for (const r of later) reminderRow(this.plugin, body, r, when(r, ymd(now)), false);
@@ -272,7 +272,7 @@ export class SecretaryPanel extends ItemView {
     const snap = this.plugin.snapshot;
     const today = ymd(now);
     const reminders = snap?.reminders ?? [];
-    const due = classifyDue(snap?.dueTasks ?? [], now);
+    const due = classifyDue(panelDue(snap?.dueTasks ?? [], now), now);
     const counts: [string, number, string][] = [
       [t.agendaOverdue, due.overdue.length + dueReminders(reminders, now).length, "is-warning"],
       [t.todayTag, due.today.length + upcomingToday(reminders, now).length, "is-accent"],
@@ -312,4 +312,9 @@ export class SecretaryPanel extends ItemView {
 /** A reminder's time, with its date when it is not today's. */
 function when(r: Reminder, today: string): string {
   return r.date === today ? r.time : `${shortDate(r.date, today)} ${r.time}`;
+}
+
+/** The due tasks the panel lists: a reminder with a due date only when it is not with the reminders. */
+function panelDue(tasks: DueTask[], now: Date): DueTask[] {
+  return tasks.filter((t) => !t.remindAt || listedAsDue({ due: t.due, date: t.remindAt.date }, now));
 }

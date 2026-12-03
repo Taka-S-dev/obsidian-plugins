@@ -7,11 +7,13 @@ import { checkReminder, daysFrom, parseReminderInput } from "./reminders.ts";
 import type { Strings } from "./i18n.ts";
 import type { SubTask } from "./tasks.ts";
 import { ymd } from "./time.ts";
+import { shortDate } from "./inbox.ts";
 
 /**
  * What to be reminded of, with the date and time picked from the system's calendar and clock.
- * Text that starts with a time ("15:00 Call the dentist") fills them in, so the keyboard alone
- * still works. Enter or the button adds it; the preview under the fields says when it will go off.
+ * Text that starts with a time ("15:00 Send the slides") fills them in, so the keyboard alone
+ * still works. Enter or the button adds it; the preview under the
+ * fields says when it will go off.
  */
 export interface ReminderModalStart {
   title: string;
@@ -20,6 +22,13 @@ export interface ReminderModalStart {
   text: string;
   date: string;
   time: string;
+  /** The due date, YYYY-MM-DD; empty or left out for none. */
+  due?: string;
+  /**
+   * Whether no time with a due date adds a task that is not announced, for a new entry. An existing
+   * reminder keeps its time.
+   */
+  taskAllowed?: boolean;
   /** For an existing reminder: its subtasks, listed under the fields and changed in place. */
   subtasks?: SubtaskEditor;
   /** For an existing reminder: its attached files, listed under the subtasks and changed in place. */
@@ -63,7 +72,8 @@ export class ReminderModal extends Modal {
   constructor(
     app: App,
     private s: Strings["capture"],
-    private onSubmit: (date: string, time: string, text: string) => Promise<boolean>,
+    /** time (and date) are "" for a task with a due date and no reminder (see taskAllowed). */
+    private onSubmit: (date: string, time: string, text: string, due: string) => Promise<boolean>,
     private start?: ReminderModalStart,
     private onCancel?: () => void,
   ) {
@@ -73,7 +83,6 @@ export class ReminderModal extends Modal {
   onOpen(): void {
     const c = this.s;
     this.titleEl.setText(this.start?.title ?? c.reminderTitle);
-    this.contentEl.createDiv({ cls: "secretary-line-hint", text: c.reminderHint });
 
     let textEl!: HTMLInputElement;
     let dateEl!: HTMLInputElement;
@@ -84,10 +93,26 @@ export class ReminderModal extends Modal {
       textEl.addClass("secretary-reminder-text");
       linkOnPaste(textEl);
     });
-    new Setting(this.contentEl).setName(c.reminderDate).then((row) => {
+    // What, by when, and when to be told: the due date before the reminder's date and time, which
+    // share one row so the two dates are told apart by their names.
+    let dueEl!: HTMLInputElement;
+    const taskAllowed = this.start?.taskAllowed ?? false;
+    const dueRow = new Setting(this.contentEl).setName(c.reminderDue);
+    // Only where it changes something: a new entry with no time becomes a task.
+    if (taskAllowed) dueRow.setDesc(c.reminderDueTaskDesc);
+    dueRow.then((row) => {
+        dueEl = row.controlEl.createEl("input", { type: "date", value: this.start?.due ?? "" });
+        const clear = row.controlEl.createDiv({ cls: "clickable-icon" });
+        setIcon(clear, "x");
+        setTooltip(clear, c.clearDue);
+        clear.addEventListener("click", () => {
+          dueEl.value = "";
+          update();
+        });
+      });
+    new Setting(this.contentEl).setName(c.reminderAt).then((row) => {
+      row.controlEl.addClass("secretary-reminder-at");
       dateEl = row.controlEl.createEl("input", { type: "date", value: this.start?.date ?? ymd(new Date()) });
-    });
-    new Setting(this.contentEl).setName(c.reminderTime).then((row) => {
       timeEl = row.controlEl.createEl("input", { type: "time", value: this.start?.time ?? "" });
       this.closePicker = attachTimePicker(this.app, timeEl, c.pickTime, this.scope);
     });
@@ -96,18 +121,19 @@ export class ReminderModal extends Modal {
     if (this.start?.attachments) this.attachmentSection(this.start.attachments);
     const button = this.contentEl.createDiv({ cls: "modal-button-container" }).createEl("button", { cls: "mod-cta", text: this.start?.submit ?? c.submit });
 
-    const check = () => checkReminder(textEl.value, dateEl.value, timeEl.value, new Date());
-    const update = () => {
+    const check = () => checkReminder(textEl.value, dateEl.value, timeEl.value, new Date(), dueEl.value, taskAllowed);
+    function update(): void {
       const r = check();
-      if (r.ok) preview.setText(c.reminderPreview(c.reminderWhen(daysFrom(r.date, new Date()), r.date, r.time), r.text));
-      else preview.setText(textEl.value.trim() || timeEl.value ? c.reminderProblem[r.reason] : "");
+      if (r.ok && r.time === "") preview.setText(c.taskPreview(shortDate(r.due, ymd(new Date())), r.text));
+      else if (r.ok) preview.setText(c.reminderPreview(c.reminderWhen(daysFrom(r.date, new Date()), r.date, r.time), r.text) + (r.due ? c.dueSuffix(shortDate(r.due, ymd(new Date()))) : ""));
+      else preview.setText(textEl.value.trim() || timeEl.value || dueEl.value ? c.reminderProblem[r.reason] : "");
       preview.toggleClass("is-invalid", !r.ok);
       button.disabled = !r.ok;
-    };
+    }
     const submit = () => {
       const r = check();
       if (!r.ok) return;
-      void this.onSubmit(r.date, r.time, r.text).then((ok) => {
+      void this.onSubmit(r.date, r.time, r.text, r.due).then((ok) => {
         if (!ok) return;
         this.submitted = true;
         this.close();
@@ -134,7 +160,8 @@ export class ReminderModal extends Modal {
     });
     dateEl.addEventListener("input", update);
     timeEl.addEventListener("input", update);
-    for (const el of [textEl, dateEl, timeEl]) {
+    dueEl.addEventListener("input", update);
+    for (const el of [textEl, dateEl, timeEl, dueEl]) {
       el.addEventListener("keydown", (e) => {
         if (e.key !== "Enter" || e.isComposing) return;
         e.preventDefault();

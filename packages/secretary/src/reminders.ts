@@ -7,9 +7,11 @@
 //   - [x] 2026-11-19 09:30 Check the deadline        <- checked off by the plugin once announced
 //   - [ ] 2026-11-21 10:00 Pack for the trip
 //       - [ ] Charge the camera                       <- subtasks: task lines indented under it
+//   - [ ] 2026-12-16 21:00 Pick the gifts 📅 2026-12-31   <- a due date too, as the Tasks plugin writes it
+//   - [ ] Renew the passport 📅 2027-01-31         <- a due date alone: a task, read with the due dates
 
 import { attachmentsOf, type Attachment } from "./attachments.ts";
-import { removeBlock, subtasksOf, type SubTask } from "./tasks.ts";
+import { addDays, plainLinks, removeBlock, subtasksOf, type DueTask, type SubTask } from "./tasks.ts";
 import { hm, ymd } from "./time.ts";
 
 export interface Reminder {
@@ -19,7 +21,10 @@ export interface Reminder {
   raw: string;
   date: string;
   time: string;
+  /** The text, without the due date. */
   text: string;
+  /** YYYY-MM-DD from "📅 YYYY-MM-DD" in the line; "" when it has none. */
+  due: string;
   done: boolean;
   /** Open and done task lines under it; cancelled ones are left out. */
   subtasks: SubTask[];
@@ -40,15 +45,65 @@ export function parseReminders(content: string): Reminder[] {
   lines.forEach((raw, line) => {
     const m = raw.match(LINE);
     if (!m) return;
-    const [, mark, y, mo, d, h, mi, text] = m;
+    const [, mark, y, mo, d, h, mi, rest] = m;
     if (!validDate(+y, +mo, +d) || +h > 23 || +mi > 59) return;
+    const { text, due } = splitDue(rest);
     const done = mark !== " ";
     // A done reminder's subtasks and attachments are not shown anywhere, so they are not read.
     const subtasks = done ? [] : subtasksOf(lines, line);
     const attachments = done ? [] : attachmentsOf(lines, line);
-    out.push({ line, raw, date: `${y}-${mo}-${d}`, time: `${h.padStart(2, "0")}:${mi}`, text: text.trim(), done, subtasks, attachments });
+    out.push({ line, raw, date: `${y}-${mo}-${d}`, time: `${h.padStart(2, "0")}:${mi}`, text, due, done, subtasks, attachments });
   });
   return out;
+}
+
+const DUE_FIELD = /\s*📅️?\s*(\d{4})-(\d{2})-(\d{2})/u;
+
+/** A reminder's text and its due date (📅), taken out of the text. An impossible date stays in it. */
+function splitDue(rest: string): { text: string; due: string } {
+  const m = rest.match(DUE_FIELD);
+  if (!m || !validDate(+m[1], +m[2], +m[3])) return { text: rest.trim(), due: "" };
+  return { text: rest.replace(DUE_FIELD, "").replace(/\s+/g, " ").trim(), due: `${m[1]}-${m[2]}-${m[3]}` };
+}
+
+/** The text as the line holds it: with " 📅 YYYY-MM-DD" after it when there is a due date. */
+function withDue(text: string, due: string): string {
+  const t = text.replace(/\s*[\r\n]+\s*/g, " ").trim();
+  return due ? `${t} 📅 ${due}` : t;
+}
+
+/**
+ * Open reminders with a due date, as due tasks, so they count with the others: in the status bar,
+ * the summaries, and (see listedAsDue) the panel's due dates.
+ */
+export function reminderDueTasks(list: Reminder[], path: string): DueTask[] {
+  return list
+    .filter((r) => !r.done && r.due !== "")
+    .map((r) => ({
+      path,
+      line: r.line,
+      text: plainLinks(r.text) || r.text,
+      body: r.text,
+      due: r.due,
+      raw: r.raw,
+      subtasks: r.subtasks,
+      remindAt: { date: r.date, time: r.time },
+    }));
+}
+
+/**
+ * Where the panel lists a reminder with a due date, so it is listed once: with the due dates once
+ * the due date is tomorrow or sooner, unless it reminds today (or has already, and waits to be
+ * checked off), when it stays with today's reminders. Otherwise with the reminders.
+ */
+export function listedAsDue(r: { due: string; date: string }, now: Date): boolean {
+  const today = ymd(now);
+  return r.due !== "" && r.due <= addDays(today, 1) && r.date > today;
+}
+
+/** Whether a task line is a reminder (it starts with a date and a time), not a task with only a due date. */
+export function isReminderLine(raw: string): boolean {
+  return LINE.test(raw);
 }
 
 const key = (r: Pick<Reminder, "date" | "time">) => `${r.date} ${r.time}`;
@@ -94,23 +149,28 @@ export function removeReminder(content: string, r: Reminder): { content: string;
 }
 
 export type ReminderCheck =
-  | { ok: true; date: string; time: string; text: string }
-  | { ok: false; reason: "text" | "date" | "time" | "past" };
+  | { ok: true; date: string; time: string; text: string; due: string }
+  | { ok: false; reason: "text" | "date" | "time" | "timeOrDue" | "due" | "past" };
 
 /**
  * A reminder from the modal's fields: the text, a date picker's "YYYY-MM-DD" and a time picker's
- * "HH:MM". A time that has already passed is refused, so nothing goes off the moment it is added.
+ * "HH:MM", and an optional due date. A time that has already passed is refused, so nothing goes off
+ * the moment it is added. With `taskAllowed`, no time and a due date make a task that is not
+ * announced; its date and time are then "".
  */
-export function checkReminder(text: string, date: string, time: string, now: Date): ReminderCheck {
+export function checkReminder(text: string, date: string, time: string, now: Date, due = "", taskAllowed = false): ReminderCheck {
   const t = text.replace(/\s*[\r\n]+\s*/g, " ").trim();
   if (t === "") return { ok: false, reason: "text" };
+  const dd = due.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (due !== "" && (!dd || !validDate(+dd[1], +dd[2], +dd[3]))) return { ok: false, reason: "due" };
+  if (time === "" && taskAllowed) return due ? { ok: true, date: "", time: "", text: t, due } : { ok: false, reason: "timeOrDue" };
   const d = date.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (!d || !validDate(+d[1], +d[2], +d[3])) return { ok: false, reason: "date" };
   const h = time.match(/^(\d{2}):(\d{2})(?::\d{2})?$/);
   if (!h || +h[1] > 23 || +h[2] > 59) return { ok: false, reason: "time" };
   const at = `${h[1]}:${h[2]}`;
   if (`${date} ${at}` <= nowKey(now)) return { ok: false, reason: "past" };
-  return { ok: true, date, time: at, text: t };
+  return { ok: true, date, time: at, text: t, due };
 }
 
 /** Days from today to `date` ("YYYY-MM-DD"): 0 today, 1 tomorrow, negative in the past. */
@@ -124,14 +184,14 @@ export function daysFrom(date: string, now: Date): number {
  * Moves the reminder to a new date and time, leaving it unchecked so it goes off again. Returns
  * null, leaving the note alone, when that line is no longer the line that was read.
  */
-export function reschedule(content: string, r: Reminder, date: string, time: string, text = r.text): string | null {
+export function reschedule(content: string, r: Reminder, date: string, time: string, text = r.text, due = r.due): string | null {
   const lines = content.split("\n");
   const current = lines[r.line];
   if (current === undefined || current.replace(/\r$/, "") !== r.raw) return null;
   const at = current.match(/\d{4}-\d{2}-\d{2}\s+\d{1,2}:\d{2}\s+/);
   if (!at || at.index === undefined) return null;
   const cr = current.endsWith("\r") ? "\r" : "";
-  lines[r.line] = `${current.slice(0, at.index)}${date} ${time} ${text.replace(/\s*[\r\n]+\s*/g, " ").trim()}${cr}`;
+  lines[r.line] = `${current.slice(0, at.index)}${date} ${time} ${withDue(text, due)}${cr}`;
   return lines.join("\n");
 }
 
@@ -146,8 +206,13 @@ export function later(now: Date, minutes: number): { date: string; time: string 
   return { date: ymd(at), time: hm(at) };
 }
 
-export function formatReminder(date: string, time: string, text: string): string {
-  return `- [ ] ${date} ${time} ${text.replace(/\s*[\r\n]+\s*/g, " ").trim()}`;
+export function formatReminder(date: string, time: string, text: string, due = ""): string {
+  return `- [ ] ${date} ${time} ${withDue(text, due)}`;
+}
+
+/** A task with a due date and no reminder time, as the Tasks plugin writes it. */
+export function formatTask(text: string, due: string): string {
+  return `- [ ] ${withDue(text, due)}`;
 }
 
 /**

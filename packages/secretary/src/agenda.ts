@@ -39,6 +39,8 @@ export function agenda(reminders: Reminder[], tasks: DueTask[], now: Date, span 
     return d;
   };
   for (const task of tasks) {
+    // A reminder with a due date is shown as a reminder, on its day.
+    if (task.remindAt) continue;
     if (task.due < today) overdue.push({ key: `${task.due} 00:00`, item: { kind: "due", task } });
     else if (task.due > last) beyond++;
     else day(task.due).tasks.push(task);

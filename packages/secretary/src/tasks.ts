@@ -51,6 +51,8 @@ export interface DueTask {
   raw: string;
   /** Open and done task lines under it; cancelled ones are left out. */
   subtasks: SubTask[];
+  /** For a reminder with a due date (see reminderDueTasks): when it reminds. */
+  remindAt?: { date: string; time: string };
 }
 
 const TASK = /^\s*(?:[-*+]|\d+[.)])\s+\[(.)\]\s+(.*)$/;

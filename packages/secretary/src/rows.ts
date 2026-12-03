@@ -1,6 +1,8 @@
 // Rows for a reminder and a due task, shared by the side panel and the agenda, so both act alike.
 import { Menu, setIcon, setTooltip } from "obsidian";
 import type { Reminder } from "./reminders.ts";
+import { shortDate } from "./inbox.ts";
+import { ymd } from "./time.ts";
 import { addDays, progress, type DueTask, type SubtaskHost } from "./tasks.ts";
 import type Secretary from "./main";
 
@@ -15,6 +17,10 @@ export function dueRow(plugin: Secretary, body: HTMLElement, task: DueTask, tag:
   const text = row.createDiv({ cls: "secretary-reminder-text" });
   text.createSpan({ cls: warn ? "secretary-time secretary-warning" : "secretary-time", text: tag });
   plugin.links.render(text.createSpan(), task.body);
+  if (task.remindAt) {
+    const at = task.remindAt;
+    text.createSpan({ cls: "secretary-due-by", text: t.remindAtTag(at.date === today ? at.time : `${shortDate(at.date, today)} ${at.time}`) });
+  }
   const shown = subtaskChip(plugin, text, task);
   row.setAttr("title", `${task.due}  ${task.path}`);
   row.addEventListener("click", () => void plugin.openTask(task));
@@ -29,7 +35,8 @@ export function dueRow(plugin: Secretary, body: HTMLElement, task: DueTask, tag:
     menu.addItem((i) => i.setTitle(t.toNextWeek).setIcon("calendar-range").onClick(() => void plugin.moveTask(task, addDays(today, 7))));
     menu.addItem((i) => i.setTitle(t.pickDate).setIcon("calendar").onClick(() => plugin.pickTaskDate(task)));
     menu.addSeparator();
-    menu.addItem((i) => i.setTitle(t.remindTask).setIcon("alarm-clock").onClick(() => plugin.remindTask(task)));
+    // A reminder already has its time: it is changed in the reminder's dialog, opened by a click.
+    if (!task.remindAt) menu.addItem((i) => i.setTitle(t.remindTask).setIcon("alarm-clock").onClick(() => plugin.remindTask(task)));
     menu.addItem((i) => i.setTitle(t.addSubtask).setIcon("list-plus").onClick(() => plugin.promptSubtask(task)));
     menu.showAtMouseEvent(event);
   });
@@ -108,6 +115,10 @@ export function reminderRow(plugin: Secretary, body: HTMLElement, r: Reminder, w
   if (passed) text.createSpan({ cls: "secretary-time secretary-warning", text: t.overdueTag });
   text.createSpan({ cls: "secretary-time", text: when });
   plugin.links.render(text.createSpan(), r.text);
+  if (r.due) {
+    const today = ymd(new Date());
+    text.createSpan({ cls: r.due < today ? "secretary-due-by secretary-warning" : "secretary-due-by", text: t.dueBy(shortDate(r.due, today)) });
+  }
   const host = plugin.reminderHost(r);
   const shown = subtaskChip(plugin, text, host);
   if (r.attachments.length > 0) {
