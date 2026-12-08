@@ -1,0 +1,80 @@
+/* Settings: the sample stays at the top while the settings below it scroll. */
+.heading-levels-sample-wrap {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  margin-bottom: var(--size-4-4);
+  padding: var(--size-4-2) var(--size-4-3);
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+}
+
+.heading-levels-sample-label {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+.heading-levels-sample {
+  max-height: 240px;
+  overflow-y: auto;
+  padding: 0;
+}
+
+.heading-levels-sample :is(h1, h2, h3, p) {
+  margin-block: 0.3em;
+}
+
+/* The settings hide every h1 in them; the sample's is part of the sample. */
+.vertical-tab-content .heading-levels-sample h1 {
+  display: block;
+}
+
+/* Settings: the width of a step, next to its slider. */
+.heading-levels-value {
+  min-width: 3.5em;
+  text-align: end;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.heading-levels-number {
+  width: 5em;
+}
+
+/* Settings: heading styles as a table, a row per level. */
+.heading-levels-table {
+  display: grid;
+  gap: var(--size-4-1) var(--size-4-2);
+  padding-block: var(--size-4-2);
+}
+
+.heading-levels-table-row {
+  display: grid;
+  grid-template-columns: 2.5em repeat(4, minmax(0, 1fr)) 2em;
+  gap: var(--size-4-2);
+  align-items: center;
+}
+
+.heading-levels-table-row.is-head {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+.heading-levels-table-row .dropdown {
+  width: 100%;
+}
+
+.heading-levels-level {
+  font-weight: var(--font-semibold);
+}
+
+.heading-levels-color {
+  display: flex;
+  gap: var(--size-4-1);
+  align-items: center;
+}
+
+.heading-levels-color .dropdown {
+  min-width: 0;
+}
