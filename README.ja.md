@@ -11,6 +11,7 @@ Obsidian プラグインをまとめたリポジトリ。1 プラグイン = `pa
 | [terminal-pane](packages/terminal-pane/README.ja.md) | シェル、GitHub Copilot CLI、自作のターミナルプログラムを、タブ付きのペインで Vault のフォルダから動かす |
 | [secretary](packages/secretary/README.ja.md) | Obsidian の中の秘書。受信箱、リマインダー、ほかのプログラムから受け口のフォルダで届くお知らせ、パネル、それらを知らせるハートビート |
 | [loose-ends](packages/loose-ends/README.ja.md) | Vault の後始末の漏れを一覧にする。切れた画像・ファイルへのリンク、なくなった Vault の外のファイルへのリンク、使われていない添付ファイル、空のフォルダ |
+| [heading-levels](packages/heading-levels/README.ja.md) | 見出しの下の本文をレベルに応じて字下げし、レベルごとに見出しの大きさ・太さ・色・下線を指定する |
 
 ## セットアップ
 
