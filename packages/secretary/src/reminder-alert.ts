@@ -14,8 +14,8 @@ export const ARM_MS = 1_000;
 export interface ReminderAlertActions {
   /** Writes a reminder's text with its links. */
   renderText(el: HTMLElement, text: string): void;
-  /** Writes an attached file as a link that opens it. */
-  renderAttachment(el: HTMLElement, att: Attachment): void;
+  /** Writes an attached file as a link that opens it; `all` are the reminder's attachments. */
+  renderAttachment(el: HTMLElement, att: Attachment, all: Attachment[]): void;
   /** Checks the reminder off. Resolves to false when its line could not be updated. */
   done(r: Reminder): Promise<boolean>;
   /** Moves the reminder later by that many minutes. Resolves to false when its line could not be updated. */
@@ -104,13 +104,13 @@ export class ReminderAlert extends Modal {
       const list = row.createEl("ul", { cls: "secretary-alert-subtasks" });
       for (const sub of open) this.actions.renderText(list.createEl("li"), sub.body);
     }
-    // Attached files, each a link that opens it.
+    // Attached files, each a link that opens it (a picture over the alert, in the image viewer).
     if (r.attachments.length > 0) {
       const files = row.createDiv({ cls: "secretary-alert-files" });
       for (const att of r.attachments) {
         const item = files.createDiv({ cls: "secretary-alert-file" });
         setIcon(item.createSpan({ cls: "secretary-alert-file-icon" }), "paperclip");
-        this.actions.renderAttachment(item.createSpan(), att);
+        this.actions.renderAttachment(item.createSpan(), att, r.attachments);
       }
     }
     const buttons = row.createDiv({ cls: "secretary-alert-buttons" });

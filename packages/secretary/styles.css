@@ -759,3 +759,88 @@
 .secretary-subtasks .secretary-row {
   padding-left: calc(var(--secretary-depth, 0) * var(--size-4-4));
 }
+
+/* The image viewer: an attached picture over the dialog it was opened from. */
+.modal.secretary-viewer {
+  width: 92vw;
+  max-width: 92vw;
+  height: 88vh;
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.secretary-viewer-content {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-2);
+}
+
+.secretary-viewer-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: var(--radius-s);
+  background-color: var(--background-secondary);
+  cursor: grab;
+  touch-action: none;
+}
+
+.secretary-viewer-stage.is-dragging {
+  cursor: grabbing;
+}
+
+.secretary-viewer-img {
+  position: absolute;
+  left: 0;
+  top: 0;
+  max-width: none;
+  transform-origin: 0 0;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.secretary-viewer-error {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+}
+
+.secretary-viewer-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-4);
+}
+
+.secretary-viewer-group {
+  display: flex;
+  align-items: center;
+  gap: var(--size-2-1);
+}
+
+.secretary-viewer-count,
+.secretary-viewer-percent {
+  min-width: 4em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+.secretary-viewer-hint {
+  flex: 1;
+  text-align: end;
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+}
+
+/* No wheel or double click on a phone, so the hint is left out. */
+body.is-phone .secretary-viewer-hint {
+  visibility: hidden;
+}

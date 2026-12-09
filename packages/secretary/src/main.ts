@@ -33,6 +33,7 @@ import { confirm } from "./confirm-modal.ts";
 import { DateModal } from "./date-modal.ts";
 import { AGENDA_VIEW, AgendaView } from "./agenda-view.ts";
 import { diskPathOf, inMainWindow, tasksToggle, workingInPopout } from "./obsidian-internals.ts";
+import { ImageViewer, type ViewerImage } from "./image-viewer.ts";
 import { attachmentLine, attachmentName, canvasFiles, filesToTrash, freePath, isImage, loadSince, type Attachment } from "./attachments.ts";
 import { asNotePath } from "./paths.ts";
 import { hm, ymd } from "./time.ts";
@@ -523,10 +524,10 @@ export default class Secretary extends Plugin {
       add: (text) => this.addSubtaskTo(host, text),
     };
     const attachments: AttachmentEditor = {
-      render: (el, att) => this.renderAttachment(el, att),
+      render: (el, att, all) => this.renderAttachment(el, att, all),
       load: async () => (await current())?.attachments ?? [],
       thumbnail: (att) => this.thumbnailOf(att),
-      open: (att) => this.openAttachment(att),
+      open: (att, all) => this.openAttachment(att, all),
       add: async (files) => this.attachFiles((await current()) ?? r, files),
       addVault: async (files) => this.attachVaultFiles((await current()) ?? r, files),
       remove: (att) => this.detachFile(att),
@@ -845,21 +846,39 @@ export default class Secretary extends Plugin {
   }
 
   /**
-   * An attachment as a link with its file name, opening the file (in a new tab) from the reminders
-   * note, so a link written relative to the note still finds it.
+   * An attachment as a link with its file name. A picture opens in the image viewer over the dialog,
+   * along with the other pictures in `all`; any other file opens in a new tab.
    */
-  renderAttachment(el: HTMLElement, att: Attachment): void {
+  renderAttachment(el: HTMLElement, att: Attachment, all: Attachment[]): void {
     const file = this.attachmentFile(att);
     const a = el.createEl("a", { cls: "secretary-link", text: file?.name ?? att.target, href: "#" });
     setTooltip(a, file?.path ?? att.target);
     a.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
-      this.openAttachment(att);
+      this.openAttachment(att, all);
     });
   }
 
-  openAttachment(att: Attachment): void {
+  /** Shows a picture in the image viewer, or opens any other file in a new tab. */
+  openAttachment(att: Attachment, all: Attachment[]): void {
+    const images: ViewerImage[] = [];
+    let index = -1;
+    for (const a of all.includes(att) ? all : [att]) {
+      const file = this.attachmentFile(a);
+      if (!file || !isImage(file.path)) continue;
+      if (a === att) index = images.length;
+      images.push({ name: file.name, src: this.app.vault.getResourcePath(file), open: () => this.openInTab(a) });
+    }
+    if (index < 0) this.openInTab(att);
+    else new ImageViewer(this.app, this.s.viewer, images, index).open();
+  }
+
+  /**
+   * Opens an attached file in a new tab, from the reminders note, so a link written relative to the
+   * note still finds it.
+   */
+  private openInTab(att: Attachment): void {
     void this.app.workspace.openLinkText(att.target, this.remindersPath(), true);
   }
 
@@ -1148,7 +1167,7 @@ export default class Secretary extends Plugin {
     } else {
       this.alert = new ReminderAlert(this.app, this.s, today, pending, {
         renderText: (el, text) => this.links.render(el, text),
-        renderAttachment: (el, att) => this.renderAttachment(el, att),
+        renderAttachment: (el, att, all) => this.renderAttachment(el, att, all),
         done: (r) => this.markReminderDone(r),
         snooze: (r, minutes) => {
           const at = later(new Date(), minutes);

@@ -37,12 +37,13 @@ export interface ReminderModalStart {
 
 /** The files attached to the reminder being edited; like subtasks, each change is written at once. */
 export interface AttachmentEditor {
-  /** Writes an attachment as a link that opens the file. */
-  render(el: HTMLElement, att: Attachment): void;
+  /** Writes an attachment as a link that opens the file; `all` are the reminder's attachments. */
+  render(el: HTMLElement, att: Attachment, all: Attachment[]): void;
   load(): Promise<Attachment[]>;
   /** A picture's address for a thumbnail; null for other files. */
   thumbnail(att: Attachment): string | null;
-  open(att: Attachment): void;
+  /** Shows the file: a picture in the image viewer, along with the other pictures in `all`. */
+  open(att: Attachment, all: Attachment[]): void;
   /** Files from the computer (dropped, picked or pasted). */
   add(files: File[]): Promise<boolean>;
   /** Files dragged from the vault's own file list. */
@@ -259,11 +260,11 @@ export class ReminderModal extends Modal {
         const src = editor.thumbnail(att);
         if (src) {
           const img = row.createEl("img", { cls: "secretary-modal-thumb", attr: { src, alt: "" } });
-          img.addEventListener("click", () => editor.open(att));
+          img.addEventListener("click", () => editor.open(att, attachments));
         } else {
           setIcon(row.createSpan({ cls: "secretary-modal-file-icon" }), "file");
         }
-        editor.render(row.createSpan({ cls: "secretary-modal-subtask-text" }), att);
+        editor.render(row.createSpan({ cls: "secretary-modal-subtask-text" }), att, attachments);
         const del = row.createDiv({ cls: "clickable-icon secretary-modal-subtask-delete" });
         setIcon(del, "x");
         setTooltip(del, c.detach);
