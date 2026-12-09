@@ -1,7 +1,8 @@
-import { App, Modal, Setting, setIcon, setTooltip, type TFile } from "obsidian";
+import { App, Modal, Scope, Setting, setIcon, setTooltip, type TFile } from "obsidian";
 import type { Attachment } from "./attachments.ts";
 import { draggedVaultFiles } from "./obsidian-internals.ts";
 import { linkOnPaste } from "./paste-link.ts";
+import { linkFromInput, nameOf, renamed } from "./link-lines.ts";
 import { attachTimePicker } from "./time-picker.ts";
 import { checkReminder, daysFrom, parseReminderInput } from "./reminders.ts";
 import type { Strings } from "./i18n.ts";
@@ -24,6 +25,14 @@ export interface ReminderModalStart {
   time: string;
   /** The due date, YYYY-MM-DD; empty or left out for none. */
   due?: string;
+  /** The details written under the reminder, one line each; empty or left out for none. */
+  notes?: string;
+  /** The links kept with the reminder, as written; empty or left out for none. */
+  links?: string[];
+  /** For an existing reminder: writes its links as they change. */
+  linkEditor?: LinkEditor;
+  /** Writes a link so that a click opens it. */
+  renderLink?: (el: HTMLElement, link: string) => void;
   /**
    * Whether no time with a due date adds a task that is not announced, for a new entry. An existing
    * reminder keeps its time.
@@ -64,17 +73,32 @@ export interface SubtaskEditor {
   add(text: string): Promise<boolean>;
 }
 
+/** What the dialog saves besides the line itself: the details and the links, written under it. */
+export interface Extras {
+  notes: string;
+  /** Undefined when the links were written as they changed (see LinkEditor). */
+  links?: string[];
+}
+
+/** An existing reminder's links; like attachments, each change is written at once. */
+export interface LinkEditor {
+  load(): Promise<string[]>;
+  save(links: string[]): Promise<boolean>;
+}
+
 export class ReminderModal extends Modal {
   private submitted = false;
   private closePicker: () => void = () => {};
   private stopPaste: () => void = () => {};
+  /** Ends the naming of a link, if one is being named. */
+  private stopRename: () => void = () => {};
 
   /** `start` fills the fields, to move an existing reminder; `onCancel` runs if nothing was added. */
   constructor(
     app: App,
     private s: Strings["capture"],
     /** time (and date) are "" for a task with a due date and no reminder (see taskAllowed). */
-    private onSubmit: (date: string, time: string, text: string, due: string) => Promise<boolean>,
+    private onSubmit: (date: string, time: string, text: string, due: string, extras: Extras) => Promise<boolean>,
     private start?: ReminderModalStart,
     private onCancel?: () => void,
   ) {
@@ -94,6 +118,18 @@ export class ReminderModal extends Modal {
       textEl.addClass("secretary-reminder-text");
       linkOnPaste(textEl);
     });
+    // Details too long for the line, under the date and time (placed there below), so typing the
+    // text and a time and pressing Enter stays as quick. Enter starts a new line; Ctrl+Enter saves.
+    const notesBox = this.contentEl.createDiv({ cls: "secretary-modal-notes" });
+    notesBox.createDiv({ cls: "secretary-modal-subtasks-head" }).createSpan({ text: c.notesHeading });
+    const notesEl = notesBox.createEl("textarea", { cls: "secretary-modal-notes-input", attr: { rows: "2", placeholder: c.notesPlaceholder } });
+    notesEl.value = this.start?.notes ?? "";
+    const grow = () => {
+      notesEl.style.height = "auto";
+      notesEl.style.height = `${Math.min(notesEl.scrollHeight + 2, 240)}px`;
+    };
+    notesEl.addEventListener("input", grow);
+    window.setTimeout(grow, 0);
     // What, by when, and when to be told: the due date before the reminder's date and time, which
     // share one row so the two dates are told apart by their names.
     let dueEl!: HTMLInputElement;
@@ -118,7 +154,10 @@ export class ReminderModal extends Modal {
       this.closePicker = attachTimePicker(this.app, timeEl, c.pickTime, this.scope);
     });
     const preview = this.contentEl.createDiv({ cls: "secretary-line-preview" });
+    preview.after(notesBox);
     if (this.start?.subtasks) this.subtaskSection(this.start.subtasks);
+    // Next to the attachments: both are things to open.
+    const links = this.linkSection();
     if (this.start?.attachments) this.attachmentSection(this.start.attachments);
     const button = this.contentEl.createDiv({ cls: "modal-button-container" }).createEl("button", { cls: "mod-cta", text: this.start?.submit ?? c.submit });
 
@@ -134,7 +173,11 @@ export class ReminderModal extends Modal {
     const submit = () => {
       const r = check();
       if (!r.ok) return;
-      void this.onSubmit(r.date, r.time, r.text, r.due).then((ok) => {
+      // A path left in the links field without Enter is kept too. An existing reminder's links
+      // are written as they change, so Save leaves them alone.
+      links.takePending();
+      const extras: Extras = { notes: notesEl.value, links: this.start?.linkEditor ? undefined : links.list() };
+      void this.onSubmit(r.date, r.time, r.text, r.due, extras).then((ok) => {
         if (!ok) return;
         this.submitted = true;
         this.close();
@@ -169,9 +212,119 @@ export class ReminderModal extends Modal {
         submit();
       });
     }
+    notesEl.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" || e.isComposing || !(e.ctrlKey || e.metaKey)) return;
+      e.preventDefault();
+      submit();
+    });
     button.addEventListener("click", submit);
     update();
     window.setTimeout(() => textEl.focus(), 0);
+  }
+
+  /**
+   * The links kept with the reminder, each with buttons that name it and take it off, and a field
+   * where a pasted path or address is added at once (a typed one on Enter). For an existing
+   * reminder each change is written at once, as attachments are; for a new one, with the dialog.
+   */
+  private linkSection(): { list(): string[]; takePending(): void } {
+    const c = this.s;
+    const editor = this.start?.linkEditor;
+    let list = [...(this.start?.links ?? [])];
+    const section = this.contentEl.createDiv({ cls: "secretary-modal-subtasks secretary-modal-links" });
+    const head = section.createDiv({ cls: "secretary-modal-subtasks-head" });
+    head.createSpan({ text: c.linksHeading });
+    head.createSpan({ cls: "secretary-modal-subtasks-note", text: editor ? c.linksNoteNow : c.linksNote });
+    const rows = section.createDiv();
+    const input = section.createEl("input", { type: "text", cls: "secretary-modal-subtask-add", placeholder: c.linkAdd });
+    let busy = false;
+    // One change at a time; for an existing reminder the list is read again from the note after it.
+    const change = async (next: string[]) => {
+      if (busy) return;
+      busy = true;
+      try {
+        if (editor) {
+          await editor.save(next);
+          list = await editor.load();
+        } else {
+          list = next;
+        }
+      } finally {
+        busy = false;
+        draw();
+      }
+    };
+    const draw = () => {
+      rows.empty();
+      list.forEach((link, i) => {
+        const row = rows.createDiv({ cls: "secretary-modal-subtask secretary-modal-link" });
+        setIcon(row.createSpan({ cls: "secretary-modal-link-icon" }), "link");
+        const text = row.createSpan({ cls: "secretary-modal-subtask-text" });
+        if (this.start?.renderLink) this.start.renderLink(text, link);
+        else text.setText(link);
+        const name = row.createDiv({ cls: "clickable-icon secretary-modal-subtask-delete secretary-modal-link-rename" });
+        setIcon(name, "pencil");
+        setTooltip(name, c.linkRename);
+        name.addEventListener("click", () => rename(i, text));
+        const del = row.createDiv({ cls: "clickable-icon secretary-modal-subtask-delete" });
+        setIcon(del, "x");
+        setTooltip(del, c.linkRemove);
+        del.addEventListener("click", () => void change(list.filter((_, j) => j !== i)));
+      });
+    };
+    // The link's name, edited in place of it: Enter or leaving the field keeps it, Esc does not.
+    // Esc goes through a scope of its own, as the dialog's would close the whole dialog.
+    const rename = (i: number, text: HTMLElement) => {
+      this.stopRename();
+      text.empty();
+      const field = text.createEl("input", { type: "text", cls: "secretary-modal-link-name", placeholder: c.linkNamePlaceholder });
+      field.value = nameOf(list[i]);
+      let done = false;
+      const keys = new Scope(this.scope);
+      const finish = (keep: boolean) => {
+        if (done) return;
+        done = true;
+        this.app.keymap.popScope(keys);
+        this.stopRename = () => {};
+        const next = renamed(list[i], field.value);
+        if (keep && next !== list[i]) void change(list.map((l, j) => (j === i ? next : l)));
+        else draw();
+      };
+      keys.register([], "Escape", () => {
+        finish(false);
+        return false;
+      });
+      this.app.keymap.pushScope(keys);
+      this.stopRename = () => finish(true);
+      field.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter" || e.isComposing) return;
+        e.preventDefault();
+        finish(true);
+      });
+      field.addEventListener("blur", () => finish(true));
+      field.focus();
+      field.select();
+    };
+    const add = (value: string): boolean => {
+      const link = linkFromInput(value);
+      input.toggleClass("is-invalid", link === null && value.trim() !== "");
+      if (link === null) return false;
+      input.value = "";
+      if (!list.includes(link)) void change([...list, link]);
+      return true;
+    };
+    input.addEventListener("paste", (e) => {
+      if (add(e.clipboardData?.getData("text/plain") ?? "")) e.preventDefault();
+      else input.removeClass("is-invalid");
+    });
+    input.addEventListener("input", () => input.removeClass("is-invalid"));
+    input.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" || e.isComposing) return;
+      e.preventDefault();
+      add(input.value);
+    });
+    draw();
+    return { list: () => list, takePending: () => void (input.value.trim() && add(input.value)) };
   }
 
   /** The subtasks, each with a checkbox and a delete button, and a field that adds one on Enter. */
@@ -321,6 +474,7 @@ export class ReminderModal extends Modal {
   }
 
   onClose(): void {
+    this.stopRename();
     this.stopPaste();
     this.closePicker();
     this.contentEl.empty();

@@ -20,7 +20,7 @@ import { appendEntry, checkItem, editItem, folderOf, formatEntry, inboxItems, op
 import { LineModal } from "./line-modal.ts";
 import { plainText } from "./links.ts";
 import { LinkOpener } from "./open-link.ts";
-import { ReminderModal, type AttachmentEditor, type SubtaskEditor } from "./reminder-modal.ts";
+import { ReminderModal, type AttachmentEditor, type Extras, type LinkEditor, type SubtaskEditor } from "./reminder-modal.ts";
 import { ReminderAlert } from "./reminder-alert.ts";
 import { beep, bringToFront, flash } from "./attention.ts";
 import { PANEL_VIEW, SecretaryPanel } from "./panel.ts";
@@ -34,6 +34,8 @@ import { DateModal } from "./date-modal.ts";
 import { AGENDA_VIEW, AgendaView } from "./agenda-view.ts";
 import { diskPathOf, inMainWindow, tasksToggle, workingInPopout } from "./obsidian-internals.ts";
 import { ImageViewer, type ViewerImage } from "./image-viewer.ts";
+import { setNotes } from "./notes.ts";
+import { setLinks, withExtras } from "./link-lines.ts";
 import { attachmentLine, attachmentName, canvasFiles, filesToTrash, freePath, isImage, loadSince, type Attachment } from "./attachments.ts";
 import { asNotePath } from "./paths.ts";
 import { hm, ymd } from "./time.ts";
@@ -532,14 +534,28 @@ export default class Secretary extends Plugin {
       addVault: async (files) => this.attachVaultFiles((await current()) ?? r, files),
       remove: (att) => this.detachFile(att),
     };
-    const start = { title: c.editTitle, submit: c.save, text: r.text, date: r.date, time: r.time, due: r.due, subtasks, attachments };
+    const linkEditor: LinkEditor = {
+      load: async () => (await current())?.links ?? [],
+      save: async (links) => {
+        const at = await current();
+        const ok =
+          at !== null &&
+          (await this.rewriteLine(host.path, (content) =>
+            content.split("\n")[at.line]?.replace(/\r$/, "") === at.raw ? setLinks(content, at.line, links) : null,
+          ));
+        if (!ok) new Notice(this.s.alert.failed, NOTICE_MS);
+        await this.tick();
+        return ok;
+      },
+    };
+    const start = { title: c.editTitle, submit: c.save, text: r.text, date: r.date, time: r.time, due: r.due, notes: r.notes, links: r.links, linkEditor, renderLink: this.renderLink, subtasks, attachments };
     new ReminderModal(
       this.app,
       c,
-      async (date, time, text, due) => {
+      async (date, time, text, due, extras) => {
         let ok = false;
         try {
-          ok = await this.updateReminder(r, (content) => reschedule(content, r, date, time, text, due));
+          ok = await this.updateReminder(r, (content) => rescheduleWithExtras(content, r, date, time, text, due, extras));
         } catch (e) {
           console.error("[secretary] could not change a reminder", e);
         }
@@ -672,12 +688,12 @@ export default class Secretary extends Plugin {
    */
   remindFromInbox(text: string): void {
     const c = this.s.capture;
-    const start = { title: c.fromInboxTitle, text: withoutStamp(text), date: ymd(new Date()), time: "", taskAllowed: true };
+    const start = { title: c.fromInboxTitle, text: withoutStamp(text), date: ymd(new Date()), time: "", taskAllowed: true, renderLink: this.renderLink };
     new ReminderModal(
       this.app,
       c,
-      async (date, time, body, due) => {
-        const line = time ? formatReminder(date, time, body, due) : formatTask(body, due);
+      async (date, time, body, due, extras) => {
+        const line = withExtras(time ? formatReminder(date, time, body, due) : formatTask(body, due), extras.notes, extras.links ?? []);
         const ok = await this.appendLine(this.remindersPath(), this.s.remindersHeader, line);
         if (!ok) return false;
         const removed = await this.removeInboxItem(text);
@@ -859,6 +875,9 @@ export default class Secretary extends Plugin {
       this.openAttachment(att, all);
     });
   }
+
+  /** Writes a reminder's link, opening with a click, for the dialog's list of links. */
+  private readonly renderLink = (el: HTMLElement, link: string): void => this.links.render(el, link);
 
   /** Shows a picture in the image viewer, or opens any other file in a new tab. */
   openAttachment(att: Attachment, all: Attachment[]): void {
@@ -1119,12 +1138,12 @@ export default class Secretary extends Plugin {
     const file = this.app.vault.getAbstractFileByPath(task.path);
     const link = file instanceof TFile ? `[[${this.app.metadataCache.fileToLinktext(file, this.remindersPath())}]]` : "";
     const today = ymd(new Date());
-    const start = { title: c.fromTaskTitle, text: link ? reminderTextFor(task, link) : task.body, date: task.due < today ? today : task.due, time: "" };
+    const start = { title: c.fromTaskTitle, text: link ? reminderTextFor(task, link) : task.body, date: task.due < today ? today : task.due, time: "", renderLink: this.renderLink };
     new ReminderModal(
       this.app,
       c,
-      async (date, time, text, due) => {
-        const ok = await this.appendLine(this.remindersPath(), this.s.remindersHeader, formatReminder(date, time, text, due));
+      async (date, time, text, due, extras) => {
+        const ok = await this.appendLine(this.remindersPath(), this.s.remindersHeader, withExtras(formatReminder(date, time, text, due), extras.notes, extras.links ?? []));
         if (ok) new Notice(c.reminderAdded(date, time, text));
         await this.tick();
         return ok;
@@ -1180,12 +1199,12 @@ export default class Secretary extends Plugin {
         // The reminder modal opens over the alert, filled with the reminder and an hour from now.
         pick: (r) =>
           new Promise<boolean | null>((resolve) => {
-            const start = { title: this.s.alert.pickTitle, submit: this.s.capture.save, text: r.text, due: r.due, ...later(new Date(), 60) };
+            const start = { title: this.s.alert.pickTitle, submit: this.s.capture.save, text: r.text, due: r.due, notes: r.notes, links: r.links, renderLink: this.renderLink, ...later(new Date(), 60) };
             new ReminderModal(
               this.app,
               this.s.capture,
-              async (date, time, text, due) => {
-                const ok = await this.updateReminder(r, (content) => reschedule(content, r, date, time, text, due));
+              async (date, time, text, due, extras) => {
+                const ok = await this.updateReminder(r, (content) => rescheduleWithExtras(content, r, date, time, text, due, extras));
                 resolve(ok);
                 return true;
               },
@@ -1333,9 +1352,9 @@ export default class Secretary extends Plugin {
   /** Adds a reminder; date fills the date field (from a day in the agenda), today otherwise. */
   openReminderModal(date?: string): void {
     const c = this.s.capture;
-    const start = { title: c.reminderTitle, text: "", date: date ?? ymd(new Date()), time: "", taskAllowed: true };
-    new ReminderModal(this.app, c, async (date, time, text, due) => {
-      const line = time ? formatReminder(date, time, text, due) : formatTask(text, due);
+    const start = { title: c.reminderTitle, text: "", date: date ?? ymd(new Date()), time: "", taskAllowed: true, renderLink: this.renderLink };
+    new ReminderModal(this.app, c, async (date, time, text, due, extras) => {
+      const line = withExtras(time ? formatReminder(date, time, text, due) : formatTask(text, due), extras.notes, extras.links ?? []);
       const ok = await this.appendLine(this.remindersPath(), this.s.remindersHeader, line);
       if (ok) new Notice(time ? c.reminderAdded(date, time, text) : c.taskAdded(due, text));
       if (ok && !time) await this.tick();
@@ -1352,4 +1371,12 @@ function subtasksKey(host: SubtaskHost): string {
 /** An entry for a reminder or inbox line just checked off. */
 function checked(kind: DoneKind, raw: string): DoneEntry {
   return { kind, line: checkedLine(raw), date: ymd(new Date()) };
+}
+
+/** A reminder moved or edited in the dialog, with its details and links replaced. */
+function rescheduleWithExtras(content: string, r: Reminder, date: string, time: string, text: string, due: string, extras: Extras): string | null {
+  const moved = reschedule(content, r, date, time, text, due);
+  const noted = moved === null ? null : setNotes(moved, r.line, extras.notes);
+  // Links already written as they changed are left as they are.
+  return noted === null || extras.links === undefined ? noted : setLinks(noted, r.line, extras.links);
 }

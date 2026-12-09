@@ -2,6 +2,7 @@
 import { Menu, setIcon, setTooltip } from "obsidian";
 import type { Reminder } from "./reminders.ts";
 import { shortDate } from "./inbox.ts";
+import { plainText } from "./links.ts";
 import { ymd } from "./time.ts";
 import { addDays, progress, type DueTask, type SubtaskHost } from "./tasks.ts";
 import type Secretary from "./main";
@@ -53,6 +54,14 @@ export function dueRow(plugin: Secretary, body: HTMLElement, task: DueTask, tag:
  * Japanese text may break between any two characters, so without it a label could start a line
  * of its own and look like another item. U+2060 WORD JOINER allows no break on either side.
  */
+/** The details for a tooltip: links by their words, and not too long. */
+function notesTip(notes: string): string {
+  const text = plainText(notes);
+  return text.length > NOTES_TIP_MAX ? `${text.slice(0, NOTES_TIP_MAX)}…` : text;
+}
+
+const NOTES_TIP_MAX = 300;
+
 function glue(el: HTMLElement): void {
   el.appendText("\u2060");
 }
@@ -133,6 +142,26 @@ export function reminderRow(plugin: Secretary, body: HTMLElement, r: Reminder, w
   }
   const host = plugin.reminderHost(r);
   const shown = subtaskChip(plugin, text, host);
+  if (r.notes) {
+    // A mark for the details, which the tooltip shows; a click opens the reminder with them.
+    glue(text);
+    const chip = text.createSpan({ cls: "secretary-subtask-count secretary-notes-mark", text: "\u{1F4DD}" });
+    setTooltip(chip, notesTip(r.notes));
+    chip.addEventListener("click", (event) => {
+      event.stopPropagation();
+      plugin.editReminder(r);
+    });
+  }
+  if (r.links.length > 0) {
+    // The reminder's links: a click opens the one there is, or lists them to pick from.
+    glue(text);
+    const chip = text.createSpan({ cls: "secretary-subtask-count secretary-links-mark", text: `\u{1F517} ${r.links.length}` });
+    setTooltip(chip, r.links.map((l) => plainText(l)).join("\n"));
+    chip.addEventListener("click", (event) => {
+      event.stopPropagation();
+      plugin.links.openAny(r.links, event);
+    });
+  }
   if (r.attachments.length > 0) {
     // How many files are attached; a click opens the reminder, where they are listed.
     glue(text);

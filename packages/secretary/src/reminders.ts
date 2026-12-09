@@ -6,11 +6,14 @@
 //   - [ ] 2026-11-20 15:00 Renew the car insurance
 //   - [x] 2026-11-19 09:30 Check the deadline        <- checked off by the plugin once announced
 //   - [ ] 2026-11-21 10:00 Pack for the trip
+//       Passport and charger                          <- details: plain lines right under it
 //       - [ ] Charge the camera                       <- subtasks: task lines indented under it
 //   - [ ] 2026-12-16 21:00 Pick the gifts 📅 2026-12-31   <- a due date too, as the Tasks plugin writes it
 //   - [ ] Renew the passport 📅 2027-01-31         <- a due date alone: a task, read with the due dates
 
 import { attachmentsOf, type Attachment } from "./attachments.ts";
+import { notesOf } from "./notes.ts";
+import { linksOf } from "./link-lines.ts";
 import { addDays, plainLinks, removeBlock, subtasksOf, type DueTask, type SubTask } from "./tasks.ts";
 import { hm, ymd } from "./time.ts";
 
@@ -30,6 +33,10 @@ export interface Reminder {
   subtasks: SubTask[];
   /** Files linked on lines under it (see attachments.ts); empty for a done reminder. */
   attachments: Attachment[];
+  /** The details written under it (see notes.ts), one line each; "" for none or a done reminder. */
+  notes: string;
+  /** The links kept with it (see link-lines.ts), as written; empty for none or a done reminder. */
+  links: string[];
 }
 
 const LINE = /^\s*[-*+]\s+\[([ xX])\]\s+(\d{4})-(\d{2})-(\d{2})\s+(\d{1,2}):(\d{2})\s+(.+)$/;
@@ -52,7 +59,9 @@ export function parseReminders(content: string): Reminder[] {
     // A done reminder's subtasks and attachments are not shown anywhere, so they are not read.
     const subtasks = done ? [] : subtasksOf(lines, line);
     const attachments = done ? [] : attachmentsOf(lines, line);
-    out.push({ line, raw, date: `${y}-${mo}-${d}`, time: `${h.padStart(2, "0")}:${mi}`, text, due, done, subtasks, attachments });
+    const notes = done ? "" : notesOf(lines, line);
+    const links = done ? [] : linksOf(lines, line);
+    out.push({ line, raw, date: `${y}-${mo}-${d}`, time: `${h.padStart(2, "0")}:${mi}`, text, due, done, subtasks, attachments, notes, links });
   });
   return out;
 }

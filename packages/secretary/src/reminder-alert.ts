@@ -98,11 +98,25 @@ export class ReminderAlert extends Modal {
     this.times.set(r, when.createSpan({ text: this.timeLabel(r) }));
     if (r.due) when.createSpan({ cls: r.due < this.today ? "secretary-due-by secretary-warning" : "secretary-due-by", text: this.s.alert.dueBy(r.due) });
     this.actions.renderText(row.createDiv({ cls: "secretary-alert-text" }), r.text);
+    // The details, line by line, with their links.
+    if (r.notes) {
+      const notes = row.createDiv({ cls: "secretary-alert-notes" });
+      for (const line of r.notes.split("\n")) this.actions.renderText(notes.createDiv(), line);
+    }
     // What is left to do under it, so the alert says it without opening the note.
     const open = r.subtasks.filter((s) => !s.done);
     if (open.length > 0) {
       const list = row.createEl("ul", { cls: "secretary-alert-subtasks" });
       for (const sub of open) this.actions.renderText(list.createEl("li"), sub.body);
+    }
+    // The reminder's links, each opening with a click.
+    if (r.links.length > 0) {
+      const links = row.createDiv({ cls: "secretary-alert-files" });
+      for (const link of r.links) {
+        const item = links.createDiv({ cls: "secretary-alert-file" });
+        setIcon(item.createSpan({ cls: "secretary-alert-file-icon" }), "link");
+        this.actions.renderText(item.createSpan(), link);
+      }
     }
     // Attached files, each a link that opens it (a picture over the alert, in the image viewer).
     if (r.attachments.length > 0) {

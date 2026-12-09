@@ -42,32 +42,51 @@ export class LinkOpener {
    */
   render(el: HTMLElement, text: string): void {
     for (const part of segments(text)) {
-      if (part.kind === "text") {
-        el.appendText(part.text);
-        continue;
-      }
-      const a = el.createEl("a", { cls: "secretary-link", text: shortLabel(part), href: "#" });
-      setTooltip(a, this.address(part));
-      a.addEventListener("click", (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        void this.open(part, Keymap.isModEvent(event) === "tab");
-      });
-      a.addEventListener("contextmenu", (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        this.menu(part).showAtMouseEvent(event);
-      });
-      if (part.kind === "file") {
-        // As in a note's file links: the path can be copied without opening it.
-        const copy = el.createSpan({ cls: "secretary-link-copy clickable-icon", attr: { "aria-label": this.s.links.copyPath } });
-        setIcon(copy, "copy");
-        copy.addEventListener("click", (event) => {
-          event.stopPropagation();
-          void this.copy(part.path, this.s.links.pathCopied);
-        });
-      }
+      if (part.kind === "text") el.appendText(part.text);
+      else this.renderLink(el, part);
     }
+  }
+
+  private renderLink(el: HTMLElement, part: Link): void {
+    const a = el.createEl("a", { cls: "secretary-link", text: shortLabel(part), href: "#" });
+    setTooltip(a, this.address(part));
+    a.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      void this.open(part, Keymap.isModEvent(event) === "tab");
+    });
+    a.addEventListener("contextmenu", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      this.menu(part).showAtMouseEvent(event);
+    });
+    if (part.kind === "file") {
+      // As in a note's file links: the path can be copied without opening it.
+      const copy = el.createSpan({ cls: "secretary-link-copy clickable-icon", attr: { "aria-label": this.s.links.copyPath } });
+      setIcon(copy, "copy");
+      copy.addEventListener("click", (event) => {
+        event.stopPropagation();
+        void this.copy(part.path, this.s.links.pathCopied);
+      });
+    }
+  }
+
+  /**
+   * Opens a reminder's links from one click: the link itself when there is one, else a menu of
+   * them at the pointer.
+   */
+  openAny(links: string[], event: MouseEvent): void {
+    const parts = links.map((l) => segments(l).find((p): p is Link => p.kind !== "text")).filter((p): p is Link => p !== undefined);
+    if (parts.length === 1) {
+      void this.open(parts[0], Keymap.isModEvent(event) === "tab");
+      return;
+    }
+    const menu = new Menu();
+    for (const part of parts) {
+      const icon = part.kind === "web" ? "globe" : part.kind === "file" ? "folder-open" : "file-text";
+      menu.addItem((i) => i.setTitle(shortLabel(part)).setIcon(icon).onClick(() => void this.open(part, false)));
+    }
+    menu.showAtMouseEvent(event);
   }
 
   private address(link: Link): string {

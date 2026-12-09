@@ -844,3 +844,48 @@
 body.is-phone .secretary-viewer-hint {
   visibility: hidden;
 }
+
+/* A reminder's details in its dialog: a field under the date and time. */
+.secretary-modal-notes {
+  margin-top: var(--size-4-3);
+  padding-top: var(--size-4-3);
+  border-top: 1px solid var(--background-modifier-border);
+}
+
+.secretary-modal-notes-input {
+  width: 100%;
+  resize: vertical;
+  font-size: var(--font-ui-small);
+  line-height: var(--line-height-normal);
+}
+
+/* A path or address the links field could not read. */
+.secretary-modal-links input.is-invalid {
+  border-color: var(--text-error);
+}
+
+/* The details in the alert, under the reminder's text. */
+.secretary-alert-notes {
+  margin: calc(-1 * var(--size-2-2)) 0 var(--size-4-2);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+/* A link's name, edited in its row. */
+.secretary-modal-link-name {
+  width: 100%;
+}
+
+/* A link's icon, as wide as a subtask's checkbox, so the two lists line up. */
+.secretary-modal-link-icon {
+  display: inline-flex;
+  justify-content: center;
+  width: var(--checkbox-size);
+  flex: none;
+  color: var(--text-muted);
+}
+
+.secretary-modal-link-icon svg {
+  width: var(--icon-s);
+  height: var(--icon-s);
+}
