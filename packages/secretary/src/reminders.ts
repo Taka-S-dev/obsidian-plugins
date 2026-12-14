@@ -14,7 +14,8 @@
 import { attachmentsOf, type Attachment } from "./attachments.ts";
 import { notesOf } from "./notes.ts";
 import { linksOf } from "./link-lines.ts";
-import { addDays, plainLinks, removeBlock, subtasksOf, type DueTask, type SubTask } from "./tasks.ts";
+import { addDays, lastLineUnder, plainLinks, removeBlock, subtasksOf, type DueTask, type SubTask } from "./tasks.ts";
+import { daysBetween, NO_REPEAT, nextOccurrence, repeatField, splitRepeat, type RepeatRule } from "./repeat.ts";
 import { hm, ymd } from "./time.ts";
 
 export interface Reminder {
@@ -37,6 +38,8 @@ export interface Reminder {
   notes: string;
   /** The links kept with it (see link-lines.ts), as written; empty for none or a done reminder. */
   links: string[];
+  /** How often it comes back (see repeat.ts); its repeat is "" for a reminder that goes off once. */
+  rule: RepeatRule;
 }
 
 const LINE = /^\s*[-*+]\s+\[([ xX])\]\s+(\d{4})-(\d{2})-(\d{2})\s+(\d{1,2}):(\d{2})\s+(.+)$/;
@@ -54,14 +57,15 @@ export function parseReminders(content: string): Reminder[] {
     if (!m) return;
     const [, mark, y, mo, d, h, mi, rest] = m;
     if (!validDate(+y, +mo, +d) || +h > 23 || +mi > 59) return;
-    const { text, due } = splitDue(rest);
+    const { text: withoutRepeat, rule } = splitRepeat(rest);
+    const { text, due } = splitDue(withoutRepeat);
     const done = mark !== " ";
     // A done reminder's subtasks and attachments are not shown anywhere, so they are not read.
     const subtasks = done ? [] : subtasksOf(lines, line);
     const attachments = done ? [] : attachmentsOf(lines, line);
     const notes = done ? "" : notesOf(lines, line);
     const links = done ? [] : linksOf(lines, line);
-    out.push({ line, raw, date: `${y}-${mo}-${d}`, time: `${h.padStart(2, "0")}:${mi}`, text, due, done, subtasks, attachments, notes, links });
+    out.push({ line, raw, date: `${y}-${mo}-${d}`, time: `${h.padStart(2, "0")}:${mi}`, text, due, done, subtasks, attachments, notes, links, rule });
   });
   return out;
 }
@@ -76,8 +80,8 @@ function splitDue(rest: string): { text: string; due: string } {
 }
 
 /** The text as the line holds it: with " 📅 YYYY-MM-DD" after it when there is a due date. */
-function withDue(text: string, due: string): string {
-  const t = text.replace(/\s*[\r\n]+\s*/g, " ").trim();
+function withDue(text: string, due: string, rule: RepeatRule = NO_REPEAT): string {
+  const t = text.replace(/\s*[\r\n]+\s*/g, " ").trim() + repeatField(rule);
   return due ? `${t} 📅 ${due}` : t;
 }
 
@@ -193,14 +197,22 @@ export function daysFrom(date: string, now: Date): number {
  * Moves the reminder to a new date and time, leaving it unchecked so it goes off again. Returns
  * null, leaving the note alone, when that line is no longer the line that was read.
  */
-export function reschedule(content: string, r: Reminder, date: string, time: string, text = r.text, due = r.due): string | null {
+export function reschedule(
+  content: string,
+  r: Reminder,
+  date: string,
+  time: string,
+  text = r.text,
+  due = r.due,
+  rule: RepeatRule = r.rule,
+): string | null {
   const lines = content.split("\n");
   const current = lines[r.line];
   if (current === undefined || current.replace(/\r$/, "") !== r.raw) return null;
   const at = current.match(/\d{4}-\d{2}-\d{2}\s+\d{1,2}:\d{2}\s+/);
   if (!at || at.index === undefined) return null;
   const cr = current.endsWith("\r") ? "\r" : "";
-  lines[r.line] = `${current.slice(0, at.index)}${date} ${time} ${withDue(text, due)}${cr}`;
+  lines[r.line] = `${current.slice(0, at.index)}${date} ${time} ${withDue(text, due, rule)}${cr}`;
   return lines.join("\n");
 }
 
@@ -215,8 +227,62 @@ export function later(now: Date, minutes: number): { date: string; time: string 
   return { date: ymd(at), time: hm(at) };
 }
 
-export function formatReminder(date: string, time: string, text: string, due = ""): string {
-  return `- [ ] ${date} ${time} ${withDue(text, due)}`;
+export function formatReminder(date: string, time: string, text: string, due = "", rule: RepeatRule = NO_REPEAT): string {
+  return `- [ ] ${date} ${time} ${withDue(text, due, rule)}`;
+}
+
+/**
+ * The next of a repeating reminder, for above it: its line with the next date (and its due date
+ * moved as far), and the lines under it with their tasks open again. Null for one that does not
+ * repeat or whose line changed.
+ */
+function nextBlock(lines: string[], r: Reminder, now: Date): string[] | null {
+  if (r.rule.repeat === "") return null;
+  const current = lines[r.line];
+  if (current === undefined || current.replace(/\r$/, "") !== r.raw) return null;
+  const next = nextOccurrence(r.date, r.time, r.rule, now);
+  const due = r.due ? addDays(r.due, daysBetween(r.date, next.date)) : "";
+  const at = r.raw.match(/\d{4}-\d{2}-\d{2}\s+\d{1,2}:\d{2}\s+/);
+  if (!at || at.index === undefined) return null;
+  // The line's own indent and list marker, its box open.
+  const prefix = r.raw.slice(0, at.index).replace(/\[[^\]]\]/, "[ ]");
+  const head = `${prefix}${next.date} ${r.time} ${withDue(r.text, due, { ...r.rule, day: next.day })}`;
+  const under = lines.slice(r.line + 1, lastLineUnder(lines, r.line) + 1).map((l) =>
+    l
+      .replace(/\r$/, "")
+      .replace(/^(\s*[-*+]\s+)\[[^\]]\]/, "$1[ ]")
+      .replace(/\s*✅\uFE0F?\s*\d{4}-\d{2}-\d{2}/u, ""),
+  );
+  return [head, ...under];
+}
+
+/**
+ * Checks a repeating reminder off and puts the next one above it. Returns the note and the lines
+ * that now stand where the reminder's line was (the next one's, then the checked line), so Undo can
+ * put the line back as it was; null when it does not repeat or its line changed.
+ */
+export function completeRepeating(content: string, r: Reminder, now: Date): { content: string; lines: string[] } | null {
+  const lines = content.split("\n");
+  const block = nextBlock(lines, r, now);
+  if (block === null) return null;
+  const cr = lines[r.line].endsWith("\r") ? "\r" : "";
+  const checked = r.raw.replace(/\[ \]/, "[x]");
+  lines.splice(r.line, 1, ...block.map((l) => l + cr), checked + cr);
+  return { content: lines.join("\n"), lines: [...block, checked] };
+}
+
+/**
+ * Moves only this time of a reminder (snoozed, or moved from the alert). One that repeats goes on
+ * as it was: the next one is put above it, and the one moved becomes a reminder of its own.
+ */
+export function rescheduleOnce(content: string, r: Reminder, date: string, time: string, now: Date, text = r.text, due = r.due): string | null {
+  const block = nextBlock(content.split("\n"), r, now);
+  const moved = reschedule(content, r, date, time, text, due, NO_REPEAT);
+  if (block === null || moved === null) return moved;
+  const lines = moved.split("\n");
+  const cr = lines[r.line].endsWith("\r") ? "\r" : "";
+  lines.splice(r.line, 0, ...block.map((l) => l + cr));
+  return lines.join("\n");
 }
 
 /** A task with a due date and no reminder time, as the Tasks plugin writes it. */

@@ -12,12 +12,13 @@ export interface DoneEntry {
   kind: DoneKind;
   /**
    * The line as it reads once checked, without a trailing "\r". For a due task, what replaced it:
-   * with a repeating task, the next one's line and the checked line, joined by "\n".
+   * with a repeating task, the next one's line and the checked line, joined by "\n". A repeating
+   * reminder is kept the same way: the next one's lines, then the checked line.
    */
   line: string;
   /** YYYY-MM-DD it was checked off. */
   date: string;
-  /** Due tasks only: the note, and the line as it was before, which Undo puts back. */
+  /** Due tasks: the note. Due tasks and repeating reminders: the line as it was, which Undo puts back. */
   path?: string;
   before?: string;
 }
@@ -36,10 +37,16 @@ export function loadDone(raw: unknown, today: string): DoneEntry[] {
         e !== null &&
         typeof e.line === "string" &&
         e.date === today &&
-        (((e.kind === "reminder" || e.kind === "inbox") && CHECKED.test(e.line)) ||
+        (((e.kind === "reminder" || e.kind === "inbox") && CHECKED.test(lastLine(e.line)) && (!e.line.includes("\n") || typeof e.before === "string")) ||
           (e.kind === "due" && typeof e.path === "string" && typeof e.before === "string")),
     )
-    .map((e) => (e.kind === "due" ? { kind: e.kind, line: e.line, date: e.date, path: e.path, before: e.before } : { kind: e.kind, line: e.line, date: e.date }))
+    .map((e) =>
+      e.kind === "due"
+        ? { kind: e.kind, line: e.line, date: e.date, path: e.path, before: e.before }
+        : e.line.includes("\n")
+          ? { kind: e.kind, line: e.line, date: e.date, before: e.before }
+          : { kind: e.kind, line: e.line, date: e.date },
+    )
     .slice(-DONE_LIMIT);
 }
 
@@ -103,8 +110,9 @@ export function uncheck(content: string, line: string): string | null {
  */
 export function stillChecked(entries: DoneEntry[], kind: DoneKind, content: string | null): DoneEntry[] {
   if (content === null) return entries;
-  const lines = new Set(content.split("\n").map((l) => l.replace(/\r$/, "")));
-  return entries.filter((e) => e.kind !== kind || lines.has(e.line));
+  const all = content.split("\n");
+  const lines = new Set(all.map((l) => l.replace(/\r$/, "")));
+  return entries.filter((e) => e.kind !== kind || (e.line.includes("\n") ? findBlock(all, e.line.split("\n")) >= 0 : lines.has(e.line)));
 }
 
 /** A task line as the panel and its notices show it: no checkbox, and no date when it is today's. */
@@ -115,7 +123,12 @@ export function lineLabel(line: string, today: string): string {
 
 /** What the panel and the notice show for an entry; a due task without its Tasks fields. */
 export function doneLabel(entry: DoneEntry, today: string): string {
-  return entry.kind === "due" && entry.before !== undefined ? taskText(entry.before) : lineLabel(entry.line, today);
+  return entry.kind === "due" && entry.before !== undefined ? taskText(entry.before) : lineLabel(lastLine(entry.line), today);
+}
+
+/** The last of the lines an entry keeps: the checked line itself. */
+function lastLine(block: string): string {
+  return block.slice(block.lastIndexOf("\n") + 1);
 }
 
 /**

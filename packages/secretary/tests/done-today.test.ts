@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkedLine, insertLine, lineLabel, loadDone, stillChecked, uncheck } from "../src/done-today.ts";
+import { checkedLine, doneLabel, insertLine, lineLabel, loadDone, restoreLine, stillChecked, uncheck, type DoneEntry } from "../src/done-today.ts";
 import { markDone, parseReminders, removeReminder } from "../src/reminders.ts";
 
 const today = "2026-11-24";
@@ -62,4 +62,16 @@ test("a deleted line goes back where it was, with the note's line ending", () =>
   assert.equal(insertLine("", 0, "- [ ] b"), "- [ ] b\n");
   // A line that changed is not deleted.
   assert.equal(removeReminder(note.replace("dentist", "doctor"), first), null);
+});
+
+test("a repeating reminder's entry keeps the next one's lines and the line as it was, for Undo", () => {
+  const entry: DoneEntry = { kind: "reminder", line: "- [ ] 2026-12-23 21:00 Bins 🔄 every week\n- [x] 2026-12-16 21:00 Bins 🔄 every week", date: "2026-12-16", before: "- [ ] 2026-12-16 21:00 Bins 🔄 every week" };
+  const [loaded] = loadDone([entry, { ...entry, before: undefined }], "2026-12-16");
+  assert.deepEqual(loaded, entry);
+  assert.equal(loadDone([{ ...entry, before: undefined }], "2026-12-16").length, 0);
+  assert.equal(doneLabel(loaded, "2026-12-16"), "21:00 Bins 🔄 every week");
+  const note = `# R\n${entry.line}\n`;
+  assert.equal(stillChecked([loaded], "reminder", note).length, 1);
+  assert.equal(stillChecked([loaded], "reminder", note.replace("[x]", "[ ]")).length, 0);
+  assert.equal(restoreLine(note, entry.line, entry.before), `# R\n${entry.before}\n`);
 });

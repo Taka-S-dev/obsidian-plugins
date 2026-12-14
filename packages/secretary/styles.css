@@ -898,3 +898,29 @@ body.is-phone .secretary-viewer-hint {
   -webkit-mask: var(--secretary-mark-icon) no-repeat left center / 1.05em 1.05em;
   mask: var(--secretary-mark-icon) no-repeat left center / 1.05em 1.05em;
 }
+
+/* How often a repeating reminder comes back, after its time in the alert. */
+.secretary-alert-repeat {
+  margin-left: var(--size-4-2);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  white-space: nowrap;
+}
+
+/* The days of the week a weekly reminder comes back on, under the repeat choice. */
+.secretary-repeat-days {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--size-2-2);
+  padding-bottom: var(--size-4-2);
+}
+
+.secretary-repeat-day {
+  min-width: 2.4em;
+  padding: 0 var(--size-4-1);
+}
+
+.secretary-repeat-day.is-active {
+  background-color: var(--interactive-accent);
+  color: var(--text-on-accent);
+}

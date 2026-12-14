@@ -3,6 +3,7 @@ import type { Attachment } from "./attachments.ts";
 import { draggedVaultFiles } from "./obsidian-internals.ts";
 import { linkOnPaste } from "./paste-link.ts";
 import { linkFromInput, nameOf, renamed } from "./link-lines.ts";
+import { dateOn, firstDate, NO_REPEAT, REPEATS, rule, ruleLabel, type Repeat, type RepeatRule } from "./repeat.ts";
 import { attachTimePicker } from "./time-picker.ts";
 import { checkReminder, daysFrom, parseReminderInput } from "./reminders.ts";
 import type { Strings } from "./i18n.ts";
@@ -29,6 +30,10 @@ export interface ReminderModalStart {
   notes?: string;
   /** The links kept with the reminder, as written; empty or left out for none. */
   links?: string[];
+  /** How often it comes back; left out for once. */
+  rule?: RepeatRule;
+  /** Whether the dialog offers a repeat; false where it moves one time only. Defaults to true. */
+  repeatChoice?: boolean;
   /** For an existing reminder: writes its links as they change. */
   linkEditor?: LinkEditor;
   /** Writes a link so that a click opens it. */
@@ -76,6 +81,8 @@ export interface SubtaskEditor {
 /** What the dialog saves besides the line itself: the details and the links, written under it. */
 export interface Extras {
   notes: string;
+  /** The repeat chosen; undefined where the dialog does not offer one (moving one time only). */
+  rule?: RepeatRule;
   /** Undefined when the links were written as they changed (see LinkEditor). */
   links?: string[];
 }
@@ -153,6 +160,113 @@ export class ReminderModal extends Modal {
       timeEl = row.controlEl.createEl("input", { type: "time", value: this.start?.time ?? "" });
       this.closePicker = attachTimePicker(this.app, timeEl, c.pickTime, this.scope);
     });
+    // How often it comes back. Each choice names the days it keeps, and under it what it falls on
+    // can be picked: the days of the week (one or more) for every week, the day of the month for
+    // every month, the month and day for every year. They start as the date's own.
+    const offerRepeat = this.start?.repeatChoice !== false;
+    const startRule = this.start?.rule ?? NO_REPEAT;
+    const repeatEl = createEl("select", { cls: "dropdown" });
+    repeatEl.value = startRule.repeat;
+    const onEl = createDiv({ cls: "secretary-repeat-days" });
+    if (offerRepeat) {
+      const row = new Setting(this.contentEl).setName(c.repeat).setDesc(c.repeatDesc);
+      row.controlEl.appendChild(repeatEl);
+      row.settingEl.after(onEl);
+    }
+    const parts = () => {
+      const [y, m, d] = (dateEl.value || ymd(new Date())).split("-").map(Number);
+      return { y, m, d, weekday: new Date(y, m - 1, d).getDay() };
+    };
+    let weekdays = [...startRule.weekdays];
+    let monthDay = startRule.day ?? parts().d;
+    let yearMonth = parts().m;
+    const currentRule = (): RepeatRule => {
+      const repeat = repeatEl.value as Repeat;
+      const p = parts();
+      // What the date shows is not written again: only a day of the week or month it cannot show.
+      const days = repeat === "week" && !(weekdays.length === 1 && weekdays[0] === p.weekday) ? [...weekdays].sort((a, b) => a - b) : [];
+      const day = (repeat === "month" || repeat === "year") && monthDay !== p.d ? monthDay : null;
+      return rule(repeat, days, day);
+    };
+    // A first date the rule does not fall on moves on to the first one it does, counted from the
+    // date picked, so picking an earlier day can bring it back again.
+    let picked = "";
+    const snapDate = () => {
+      picked ||= dateEl.value || ymd(new Date());
+      const repeat = repeatEl.value as Repeat;
+      const first =
+        repeat === "month" ? dateOn(picked, monthDay)
+        : repeat === "year" ? dateOn(picked, monthDay, yearMonth)
+        : firstDate(picked, currentRule());
+      if (first !== dateEl.value) dateEl.value = first;
+    };
+    const changed = () => {
+      snapDate();
+      drawRepeat();
+      update();
+    };
+    const daySelect = (last: number, withLast: boolean) => {
+      const sel = onEl.createEl("select", { cls: "dropdown" });
+      for (let d = 1; d <= last; d++) sel.createEl("option", { value: String(d), text: withLast && d === 31 ? c.lastDay : c.dayOption(d) });
+      sel.value = String(Math.min(monthDay, last));
+      sel.addEventListener("change", () => {
+        monthDay = +sel.value;
+        changed();
+      });
+    };
+    const drawRepeat = () => {
+      const chosen = (repeatEl.value || startRule.repeat) as Repeat;
+      const date = dateEl.value || ymd(new Date());
+      repeatEl.empty();
+      for (const r of ["", ...REPEATS] as Repeat[]) {
+        const shown = r === "week" ? rule("week", weekdays.length > 0 ? weekdays : [parts().weekday]) : r === "month" || r === "year" ? rule(r, [], monthDay) : rule(r);
+        repeatEl.createEl("option", { value: r, text: ruleLabel(c, shown, date) });
+      }
+      repeatEl.value = chosen;
+      onEl.empty();
+      onEl.toggle(chosen === "week" || chosen === "month" || chosen === "year");
+      onEl.setAttr("aria-label", chosen === "week" ? c.repeatDaysNote : c.repeatOnNote);
+      if (chosen === "week") {
+        // Monday first, Sunday last.
+        for (const d of [1, 2, 3, 4, 5, 6, 0]) {
+          const on = weekdays.includes(d);
+          const b = onEl.createEl("button", { cls: on ? "secretary-repeat-day is-active" : "secretary-repeat-day", text: c.weekdayShort[d] });
+          b.setAttr("aria-pressed", String(on));
+          b.addEventListener("click", (e) => {
+            e.preventDefault();
+            // At least one day stays picked.
+            if (on && weekdays.length === 1) return;
+            weekdays = on ? weekdays.filter((x) => x !== d) : [...weekdays, d];
+            changed();
+          });
+        }
+      } else if (chosen === "month") {
+        // 31 is the last day of every month (see dateOn).
+        daySelect(31, true);
+      } else if (chosen === "year") {
+        const sel = onEl.createEl("select", { cls: "dropdown" });
+        c.monthNames.forEach((name, i) => sel.createEl("option", { value: String(i + 1), text: name }));
+        sel.value = String(yearMonth);
+        sel.addEventListener("change", () => {
+          yearMonth = +sel.value;
+          // A leap year's length, so 29 February can be picked.
+          monthDay = Math.min(monthDay, new Date(2028, yearMonth, 0).getDate());
+          changed();
+        });
+        daySelect(new Date(2028, yearMonth, 0).getDate(), false);
+      }
+    };
+    // Another kind starts again from the date picked, not from what the last one moved it to.
+    repeatEl.addEventListener("change", () => {
+      if (picked) dateEl.value = picked;
+      const p = parts();
+      monthDay = p.d;
+      yearMonth = p.m;
+      weekdays = repeatEl.value === "week" ? [p.weekday] : [];
+      changed();
+    });
+    if (startRule.repeat === "week" && weekdays.length === 0) weekdays = [parts().weekday];
+    drawRepeat();
     const preview = this.contentEl.createDiv({ cls: "secretary-line-preview" });
     preview.after(notesBox);
     if (this.start?.subtasks) this.subtaskSection(this.start.subtasks);
@@ -176,8 +290,14 @@ export class ReminderModal extends Modal {
       // A path left in the links field without Enter is kept too. An existing reminder's links
       // are written as they change, so Save leaves them alone.
       links.takePending();
-      const extras: Extras = { notes: notesEl.value, links: this.start?.linkEditor ? undefined : links.list() };
-      void this.onSubmit(r.date, r.time, r.text, r.due, extras).then((ok) => {
+      const extras: Extras = {
+        notes: notesEl.value,
+        links: this.start?.linkEditor ? undefined : links.list(),
+        rule: offerRepeat ? currentRule() : undefined,
+      };
+      // The first time falls on a day the rule keeps, even if the date was changed after the days.
+      const date = extras.rule && r.time ? firstDate(r.date, extras.rule) : r.date;
+      void this.onSubmit(date, r.time, r.text, r.due, extras).then((ok) => {
         if (!ok) return;
         this.submitted = true;
         this.close();
@@ -202,7 +322,15 @@ export class ReminderModal extends Modal {
       fillFromText();
       update();
     });
-    dateEl.addEventListener("input", update);
+    dateEl.addEventListener("input", () => {
+      // A date picked by hand is what the days of the month and year follow from now on.
+      picked = dateEl.value;
+      const p = parts();
+      monthDay = p.d;
+      yearMonth = p.m;
+      drawRepeat();
+      update();
+    });
     timeEl.addEventListener("input", update);
     dueEl.addEventListener("input", update);
     for (const el of [textEl, dateEl, timeEl, dueEl]) {

@@ -25,7 +25,7 @@ import { ReminderAlert } from "./reminder-alert.ts";
 import { beep, bringToFront, flash } from "./attention.ts";
 import { PANEL_VIEW, SecretaryPanel } from "./panel.ts";
 import type { QueueMessage } from "./queue.ts";
-import { dueReminders, formatReminder, formatTask, isReminderLine, reminderDueTasks, later, markDone, parseReminders, removeReminder, reschedule, tomorrowAt, type Reminder } from "./reminders.ts";
+import { completeRepeating, dueReminders, formatReminder, rescheduleOnce, formatTask, isReminderLine, reminderDueTasks, later, markDone, parseReminders, removeReminder, reschedule, tomorrowAt, type Reminder } from "./reminders.ts";
 import { DEFAULT_SETTINGS, mergeSettings, SecretarySettingTab, type SecretarySettings } from "./settings.ts";
 import { defaultQueueDir, ensureQueueDir, listMessages, messageKey, readMessage, rejectMessage, removeMessage } from "./spool.ts";
 import { addSubtask, addUnder, checkTask, removeBlock, uncheckTask, parseDueTasks, reminderTextFor, setDue, type DueTask, type SubTask, type SubtaskHost } from "./tasks.ts";
@@ -35,6 +35,7 @@ import { AGENDA_VIEW, AgendaView } from "./agenda-view.ts";
 import { diskPathOf, inMainWindow, tasksToggle, workingInPopout } from "./obsidian-internals.ts";
 import { ImageViewer, type ViewerImage } from "./image-viewer.ts";
 import { setNotes } from "./notes.ts";
+import { repeatLabel } from "./rows.ts";
 import { setLinks, withExtras } from "./link-lines.ts";
 import { attachmentLine, attachmentName, canvasFiles, filesToTrash, freePath, isImage, loadSince, type Attachment } from "./attachments.ts";
 import { asNotePath } from "./paths.ts";
@@ -548,7 +549,7 @@ export default class Secretary extends Plugin {
         return ok;
       },
     };
-    const start = { title: c.editTitle, submit: c.save, text: r.text, date: r.date, time: r.time, due: r.due, notes: r.notes, links: r.links, linkEditor, renderLink: this.renderLink, subtasks, attachments };
+    const start = { title: c.editTitle, submit: c.save, text: r.text, date: r.date, time: r.time, due: r.due, rule: r.rule, notes: r.notes, links: r.links, linkEditor, renderLink: this.renderLink, subtasks, attachments };
     new ReminderModal(
       this.app,
       c,
@@ -585,6 +586,17 @@ export default class Secretary extends Plugin {
 
   /** Checks a reminder off and keeps it for Undo. */
   private async markReminderDone(r: Reminder): Promise<boolean> {
+    if (r.rule.repeat !== "") {
+      // The next one goes above it; Undo takes it away again and opens this one.
+      let block: string[] = [];
+      const ok = await this.updateReminder(r, (content) => {
+        const out = completeRepeating(content, r, new Date());
+        block = out?.lines ?? [];
+        return out?.content ?? null;
+      });
+      if (ok) await this.recordDone({ kind: "reminder", line: block.join("\n"), date: ymd(new Date()), before: r.raw });
+      return ok;
+    }
     const ok = await this.updateReminder(r, (content) => markDone(content, r));
     if (ok) await this.recordDone(checked("reminder", r.raw));
     return ok;
@@ -666,7 +678,7 @@ export default class Secretary extends Plugin {
     if (file instanceof TFile) {
       try {
         await this.app.vault.process(file, (content) => {
-          const next = entry.kind === "due" ? restoreLine(content, entry.line, entry.before ?? "") : uncheck(content, entry.line);
+          const next = entry.before !== undefined ? restoreLine(content, entry.line, entry.before) : uncheck(content, entry.line);
           if (next === null) return content;
           ok = true;
           return next;
@@ -693,7 +705,7 @@ export default class Secretary extends Plugin {
       this.app,
       c,
       async (date, time, body, due, extras) => {
-        const line = withExtras(time ? formatReminder(date, time, body, due) : formatTask(body, due), extras.notes, extras.links ?? []);
+        const line = withExtras(time ? formatReminder(date, time, body, due, extras.rule) : formatTask(body, due), extras.notes, extras.links ?? []);
         const ok = await this.appendLine(this.remindersPath(), this.s.remindersHeader, line);
         if (!ok) return false;
         const removed = await this.removeInboxItem(text);
@@ -1143,7 +1155,7 @@ export default class Secretary extends Plugin {
       this.app,
       c,
       async (date, time, text, due, extras) => {
-        const ok = await this.appendLine(this.remindersPath(), this.s.remindersHeader, withExtras(formatReminder(date, time, text, due), extras.notes, extras.links ?? []));
+        const ok = await this.appendLine(this.remindersPath(), this.s.remindersHeader, withExtras(formatReminder(date, time, text, due, extras.rule), extras.notes, extras.links ?? []));
         if (ok) new Notice(c.reminderAdded(date, time, text));
         await this.tick();
         return ok;
@@ -1186,25 +1198,27 @@ export default class Secretary extends Plugin {
     } else {
       this.alert = new ReminderAlert(this.app, this.s, today, pending, {
         renderText: (el, text) => this.links.render(el, text),
+        repeatLabel: (r) => repeatLabel(this, r),
         renderAttachment: (el, att, all) => this.renderAttachment(el, att, all),
         done: (r) => this.markReminderDone(r),
         snooze: (r, minutes) => {
           const at = later(new Date(), minutes);
-          return this.updateReminder(r, (content) => reschedule(content, r, at.date, at.time));
+          return this.updateReminder(r, (content) => rescheduleOnce(content, r, at.date, at.time, new Date()));
         },
         tomorrow: (r) => {
           const at = tomorrowAt(new Date(), r.time);
-          return this.updateReminder(r, (content) => reschedule(content, r, at.date, at.time));
+          return this.updateReminder(r, (content) => rescheduleOnce(content, r, at.date, at.time, new Date()));
         },
         // The reminder modal opens over the alert, filled with the reminder and an hour from now.
         pick: (r) =>
           new Promise<boolean | null>((resolve) => {
-            const start = { title: this.s.alert.pickTitle, submit: this.s.capture.save, text: r.text, due: r.due, notes: r.notes, links: r.links, renderLink: this.renderLink, ...later(new Date(), 60) };
+            const start = { title: this.s.alert.pickTitle, submit: this.s.capture.save, text: r.text, due: r.due, notes: r.notes, links: r.links, renderLink: this.renderLink, repeatChoice: false, ...later(new Date(), 60) };
             new ReminderModal(
               this.app,
               this.s.capture,
               async (date, time, text, due, extras) => {
-                const ok = await this.updateReminder(r, (content) => rescheduleWithExtras(content, r, date, time, text, due, extras));
+                // Moves this time only: a repeating one goes on as it was (see rescheduleOnce).
+                const ok = await this.updateReminder(r, (content) => rescheduleWithExtras(content, r, date, time, text, due, extras, true));
                 resolve(ok);
                 return true;
               },
@@ -1354,7 +1368,7 @@ export default class Secretary extends Plugin {
     const c = this.s.capture;
     const start = { title: c.reminderTitle, text: "", date: date ?? ymd(new Date()), time: "", taskAllowed: true, renderLink: this.renderLink };
     new ReminderModal(this.app, c, async (date, time, text, due, extras) => {
-      const line = withExtras(time ? formatReminder(date, time, text, due) : formatTask(text, due), extras.notes, extras.links ?? []);
+      const line = withExtras(time ? formatReminder(date, time, text, due, extras.rule) : formatTask(text, due), extras.notes, extras.links ?? []);
       const ok = await this.appendLine(this.remindersPath(), this.s.remindersHeader, line);
       if (ok) new Notice(time ? c.reminderAdded(date, time, text) : c.taskAdded(due, text));
       if (ok && !time) await this.tick();
@@ -1373,10 +1387,15 @@ function checked(kind: DoneKind, raw: string): DoneEntry {
   return { kind, line: checkedLine(raw), date: ymd(new Date()) };
 }
 
-/** A reminder moved or edited in the dialog, with its details and links replaced. */
-function rescheduleWithExtras(content: string, r: Reminder, date: string, time: string, text: string, due: string, extras: Extras): string | null {
-  const moved = reschedule(content, r, date, time, text, due);
-  const noted = moved === null ? null : setNotes(moved, r.line, extras.notes);
+/**
+ * A reminder moved or edited in the dialog, with its details and links replaced. `once` moves only
+ * this time of a repeating one (from the alert); otherwise the rule is the one the dialog chose.
+ */
+function rescheduleWithExtras(content: string, r: Reminder, date: string, time: string, text: string, due: string, extras: Extras, once = false): string | null {
+  // The lines under it first: the reminder's own line stays as read until it is moved.
+  const noted = setNotes(content, r.line, extras.notes);
   // Links already written as they changed are left as they are.
-  return noted === null || extras.links === undefined ? noted : setLinks(noted, r.line, extras.links);
+  const linked = noted === null || extras.links === undefined ? noted : setLinks(noted, r.line, extras.links);
+  if (linked === null) return null;
+  return once ? rescheduleOnce(linked, r, date, time, new Date(), text, due) : reschedule(linked, r, date, time, text, due, extras.rule);
 }

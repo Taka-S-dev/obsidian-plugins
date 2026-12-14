@@ -4,6 +4,7 @@ import type { Reminder } from "./reminders.ts";
 import { shortDate } from "./inbox.ts";
 import { plainText } from "./links.ts";
 import { isImage } from "./attachments.ts";
+import { ruleLabel } from "./repeat.ts";
 import { ymd } from "./time.ts";
 import { addDays, progress, type DueTask, type SubtaskHost } from "./tasks.ts";
 import type Secretary from "./main";
@@ -55,6 +56,11 @@ export function dueRow(plugin: Secretary, body: HTMLElement, task: DueTask, tag:
  * Japanese text may break between any two characters, so without it a label could start a line
  * of its own and look like another item. U+2060 WORD JOINER allows no break on either side.
  */
+/** How often a reminder comes back, as the dialog names it ("Every week (Monday)"). */
+export function repeatLabel(plugin: Secretary, r: Reminder): string {
+  return ruleLabel(plugin.s.capture, r.rule, r.date);
+}
+
 /** The details for a tooltip: links by their words, and not too long. */
 function notesTip(notes: string): string {
   const text = plainText(notes);
@@ -161,6 +167,13 @@ export function reminderRow(plugin: Secretary, body: HTMLElement, r: Reminder, w
     const today = ymd(new Date());
     glue(text);
     text.createSpan({ cls: r.due < today ? "secretary-due-by secretary-warning" : "secretary-due-by", text: t.dueBy(shortDate(r.due, today)) });
+  }
+  if (r.rule.repeat !== "") {
+    // A mark for a reminder that comes back; the tooltip says how often.
+    glue(text);
+    const chip = text.createSpan({ cls: "secretary-subtask-count secretary-repeat-mark" });
+    mark(chip, "repeat");
+    setTooltip(chip, repeatLabel(plugin, r));
   }
   const host = plugin.reminderHost(r);
   const shown = subtaskChip(plugin, text, host);

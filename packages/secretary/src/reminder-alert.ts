@@ -12,6 +12,8 @@ export const SNOOZE_MINUTES = [10, 60] as const;
 export const ARM_MS = 1_000;
 
 export interface ReminderAlertActions {
+  /** How often a repeating reminder comes back ("Every week (Monday)"). */
+  repeatLabel(r: Reminder): string;
   /** Writes a reminder's text with its links. */
   renderText(el: HTMLElement, text: string): void;
   /** Writes an attached file as a link that opens it; `all` are the reminder's attachments. */
@@ -96,6 +98,7 @@ export class ReminderAlert extends Modal {
     const row = this.listEl.createDiv({ cls: "secretary-alert-item" });
     const when = row.createDiv({ cls: "secretary-alert-time" });
     this.times.set(r, when.createSpan({ text: this.timeLabel(r) }));
+    if (r.rule.repeat !== "") when.createSpan({ cls: "secretary-alert-repeat", text: this.actions.repeatLabel(r) });
     if (r.due) when.createSpan({ cls: r.due < this.today ? "secretary-due-by secretary-warning" : "secretary-due-by", text: this.s.alert.dueBy(r.due) });
     this.actions.renderText(row.createDiv({ cls: "secretary-alert-text" }), r.text);
     // The details, line by line, with their links.
