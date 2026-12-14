@@ -889,3 +889,12 @@ body.is-phone .secretary-viewer-hint {
   width: var(--icon-s);
   height: var(--icon-s);
 }
+
+/* An icon in a row's text (details, links, attachments): a mask on a no-break space. */
+.secretary-mark {
+  display: inline;
+  padding-inline-start: 1.05em;
+  background-color: currentColor;
+  -webkit-mask: var(--secretary-mark-icon) no-repeat left center / 1.05em 1.05em;
+  mask: var(--secretary-mark-icon) no-repeat left center / 1.05em 1.05em;
+}

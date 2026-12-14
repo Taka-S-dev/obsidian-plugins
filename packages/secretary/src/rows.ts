@@ -1,8 +1,9 @@
 // Rows for a reminder and a due task, shared by the side panel and the agenda, so both act alike.
-import { Menu, setIcon, setTooltip } from "obsidian";
+import { Menu, getIcon, setIcon, setTooltip } from "obsidian";
 import type { Reminder } from "./reminders.ts";
 import { shortDate } from "./inbox.ts";
 import { plainText } from "./links.ts";
+import { isImage } from "./attachments.ts";
 import { ymd } from "./time.ts";
 import { addDays, progress, type DueTask, type SubtaskHost } from "./tasks.ts";
 import type Secretary from "./main";
@@ -61,6 +62,27 @@ function notesTip(notes: string): string {
 }
 
 const NOTES_TIP_MAX = 300;
+
+/**
+ * An icon drawn on a no-break space, as a mask in the text colour. Not an icon element: that is a
+ * box the line may break before, leaving the mark alone at the start of a line (see subtaskChip).
+ */
+function mark(el: HTMLElement, icon: string): void {
+  const url = iconUrl(icon);
+  const span = el.createSpan({ cls: "secretary-mark", text: "\u00A0" });
+  if (url) span.setCssProps({ "--secretary-mark-icon": url });
+}
+
+const iconUrls = new Map<string, string | null>();
+
+/** An Obsidian icon as a CSS url(), for a mask; null when there is no such icon. */
+function iconUrl(icon: string): string | null {
+  if (!iconUrls.has(icon)) {
+    const svg = getIcon(icon);
+    iconUrls.set(icon, svg ? `url("data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg.outerHTML)}")` : null);
+  }
+  return iconUrls.get(icon) ?? null;
+}
 
 function glue(el: HTMLElement): void {
   el.appendText("\u2060");
@@ -145,7 +167,8 @@ export function reminderRow(plugin: Secretary, body: HTMLElement, r: Reminder, w
   if (r.notes) {
     // A mark for the details, which the tooltip shows; a click opens the reminder with them.
     glue(text);
-    const chip = text.createSpan({ cls: "secretary-subtask-count secretary-notes-mark", text: "\u{1F4DD}" });
+    const chip = text.createSpan({ cls: "secretary-subtask-count secretary-notes-mark" });
+    mark(chip, "align-left");
     setTooltip(chip, notesTip(r.notes));
     chip.addEventListener("click", (event) => {
       event.stopPropagation();
@@ -155,7 +178,9 @@ export function reminderRow(plugin: Secretary, body: HTMLElement, r: Reminder, w
   if (r.links.length > 0) {
     // The reminder's links: a click opens the one there is, or lists them to pick from.
     glue(text);
-    const chip = text.createSpan({ cls: "secretary-subtask-count secretary-links-mark", text: `\u{1F517} ${r.links.length}` });
+    const chip = text.createSpan({ cls: "secretary-subtask-count secretary-links-mark" });
+    mark(chip, "link");
+    chip.appendText(`\u00A0${r.links.length}`);
     setTooltip(chip, r.links.map((l) => plainText(l)).join("\n"));
     chip.addEventListener("click", (event) => {
       event.stopPropagation();
@@ -166,7 +191,9 @@ export function reminderRow(plugin: Secretary, body: HTMLElement, r: Reminder, w
     // How many files are attached; a click opens the reminder, where they are listed.
     glue(text);
     const chip = text.createSpan({ cls: "secretary-subtask-count secretary-attachment-count" });
-    chip.setText(`\u{1F4CE} ${r.attachments.length}`);
+    // A picture's mark when every file is a picture, a paperclip otherwise.
+    mark(chip, r.attachments.every((a) => isImage(a.target)) ? "image" : "paperclip");
+    chip.appendText(`\u00A0${r.attachments.length}`);
     setTooltip(chip, t.attachmentsTip(r.attachments.length));
     chip.addEventListener("click", (event) => {
       event.stopPropagation();

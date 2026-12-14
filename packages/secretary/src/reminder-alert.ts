@@ -1,6 +1,6 @@
 import { App, ButtonComponent, Modal, setIcon } from "obsidian";
 import type { Strings } from "./i18n.ts";
-import type { Attachment } from "./attachments.ts";
+import { isImage, type Attachment } from "./attachments.ts";
 import type { Reminder } from "./reminders.ts";
 
 export const SNOOZE_MINUTES = [10, 60] as const;
@@ -123,7 +123,7 @@ export class ReminderAlert extends Modal {
       const files = row.createDiv({ cls: "secretary-alert-files" });
       for (const att of r.attachments) {
         const item = files.createDiv({ cls: "secretary-alert-file" });
-        setIcon(item.createSpan({ cls: "secretary-alert-file-icon" }), "paperclip");
+        setIcon(item.createSpan({ cls: "secretary-alert-file-icon" }), isImage(att.target) ? "image" : "paperclip");
         this.actions.renderAttachment(item.createSpan(), att, r.attachments);
       }
     }
