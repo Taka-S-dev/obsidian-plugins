@@ -60,7 +60,7 @@ test("a link listed under an item is named after that item", () => {
   const links = extractLinks(text);
   assert.deepEqual(links.map((l) => l.parent), ["2026-12-16 21:00 Choose the gifts", "", "Call the bank", ""]);
   assert.deepEqual(links.map(linkTitle), ["2026-12-16 21:00 Choose the gifts", "x", "Call the bank", "Reminders"]);
-  assert.deepEqual(findLinks([{ path: "r.md", name: "r", links }], "bank").map((f) => f.link.target), ["https://example.com/bank"]);
+  assert.deepEqual(findLinks([{ path: "r.md", name: "r", aliases: [], links }], "bank").map((f) => f.link.target), ["https://example.com/bank"]);
 });
 
 test("a link in a table is named after the row's first cell with words", () => {
@@ -75,19 +75,21 @@ test("a link in a table is named after the row's first cell with words", () => {
   assert.deepEqual(links.map((l) => [l.context, l.more]), [["Archive", "old papers"], ["", ""]]);
   assert.deepEqual(links.map(linkTitle), ["Archive", "Places"]);
   // The other cells find it, without being shown.
-  assert.deepEqual(findLinks([{ path: "p.md", name: "p", links }], "papers").map((f) => f.link.target), ["C:\\arch"]);
+  assert.deepEqual(findLinks([{ path: "p.md", name: "p", aliases: [], links }], "papers").map((f) => f.link.target), ["C:\\arch"]);
 });
 
 const link = (label: string, target: string, heading = ""): NoteLink =>
   ({ label, target, kind: target.startsWith("http") ? "web" : "file", line: 0, heading, context: "", parent: "", more: "" });
 const notes: LinkedNote[] = [
-  { path: "Work links.md", name: "Work links", links: [link("Expenses", "\\\\server\\share\\accounts"), link("Timesheet", "https://example.com/time")] },
-  { path: "Notes 2026.md", name: "Notes 2026", links: [link("Shared", "\\\\server\\share\\work"), link("\\\\srv\\x", "\\\\srv\\x", "Archive path")] },
+  { path: "Work links.md", name: "Work links", aliases: ["Office"], links: [link("Expenses", "\\\\server\\share\\accounts"), link("Timesheet", "https://example.com/time")] },
+  { path: "Notes 2026.md", name: "Notes 2026", aliases: [], links: [link("Shared", "\\\\server\\share\\work"), link("\\\\srv\\x", "\\\\srv\\x", "Archive path")] },
 ];
 
 test("findLinks: a note found by its name brings all its links, first", () => {
   const found = findLinks(notes, "work");
   assert.deepEqual(found.map((f) => f.link.label), ["Expenses", "Timesheet", "Shared"]);
+  // An alias finds the note as its name does.
+  assert.deepEqual(findLinks(notes, "office").map((f) => f.link.label), ["Expenses", "Timesheet"]);
   // The heading above a link finds it too.
   assert.deepEqual(findLinks(notes, "archive").map((f) => f.link.target), ["\\\\srv\\x"]);
 });

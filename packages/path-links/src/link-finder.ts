@@ -91,7 +91,10 @@ export class LinkFinder extends SuggestModal<Row> {
       const line = el.createDiv({ cls: "path-links-finder-line" });
       setIcon(line.createSpan({ cls: "path-links-finder-icon" }), "file-text");
       const text = line.createDiv({ cls: "path-links-finder-text" });
-      text.createDiv({ text: row.note.name });
+      const head = text.createDiv({ cls: "path-links-finder-title" });
+      head.createSpan({ text: row.note.name });
+      // Its other names, which find it too.
+      if (row.note.aliases.length > 0) head.createSpan({ cls: "path-links-finder-heading", text: row.note.aliases.join(", ") });
       const folder = row.note.path.includes("/") ? row.note.path.slice(0, row.note.path.lastIndexOf("/")) : "";
       if (folder) text.createDiv({ cls: "path-links-finder-sub", text: folder });
       return;

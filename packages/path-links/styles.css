@@ -45,7 +45,7 @@
 .path-links-finder-icon { display: flex; flex: 0 0 16px; padding-top: 2px; color: var(--text-muted); }
 .path-links-finder-icon svg { width: 16px; height: 16px; }
 .path-links-finder-text { min-width: 0; overflow-wrap: anywhere; }
-.path-links-finder-note .path-links-finder-text > div:first-child { font-weight: var(--font-semibold); }
+.path-links-finder-note .path-links-finder-title > span:first-child { font-weight: var(--font-semibold); }
 /*
  * A note: a line in the accent colour down its left edge. Its links: a thin guide line down from
  * it, as in the file explorer. Neither fills the background, which shows the row picked.

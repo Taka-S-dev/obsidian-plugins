@@ -48,7 +48,7 @@ target: "[Reports](<file://server/share/Reports>)"
 
 Ctrl+P → "Path Links: Find a link in notes and open it" (a hotkey can be assigned) shows a box like the quick switcher, to open a link without opening its note first.
 
-- What is typed narrows notes by name and lists each with its links indented under it; a link's text, path or URL, the heading above it, the words on its line and the item it is listed under match too.
+- What is typed narrows notes by name (or by an alias in their `aliases` property) and lists each with its links indented under it; a link's text, path or URL, the heading above it, the words on its line and the item it is listed under match too.
 - A link pasted as its path is named after the words on its line ("Reports" in `- Reports: [path](...)`), else the list item it is indented under, else the nearest heading above it (`# Archive path`). A link in a table is named after the leftmost other cell with words; the other cells find it without being shown.
 - The heading goes to the right of the name and the path under it, in small type; for the links opened lately, the note too. Words separated by spaces must all appear.
 - With nothing typed, the links opened lately (up to 5) come first, then the notes with links, most recently changed first.

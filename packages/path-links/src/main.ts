@@ -1,4 +1,4 @@
-import { type Editor, getLanguage, MarkdownRenderChild, Notice, Plugin, setIcon, TFile } from "obsidian";
+import { type Editor, getLanguage, MarkdownRenderChild, Notice, parseFrontMatterAliases, Plugin, setIcon, TFile } from "obsidian";
 import { clipboard, shell } from "electron";
 import { confirmRiskyOpen } from "./confirm.ts";
 import { stringsFor, type Strings } from "./i18n.ts";
@@ -195,7 +195,8 @@ export default class PathLinksPlugin extends Plugin {
       const text = await this.app.vault.cachedRead(file);
       if (!/file:|https?:/i.test(text)) continue;
       const links = extractLinks(text);
-      if (links.length > 0) notes.push({ path: file.path, name: file.basename, links });
+      const aliases = parseFrontMatterAliases(this.app.metadataCache.getFileCache(file)?.frontmatter) ?? [];
+      if (links.length > 0) notes.push({ path: file.path, name: file.basename, aliases, links });
     }
     new LinkFinder(this.app, this.s, notes, this.recent, {
       open: (row) => void this.openFound(row),

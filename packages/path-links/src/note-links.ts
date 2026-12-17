@@ -25,6 +25,8 @@ export interface LinkedNote {
   path: string;
   /** The note's name, without folder or extension. */
   name: string;
+  /** Its other names (the aliases property), found like the name. */
+  aliases: string[];
   links: NoteLink[];
 }
 
@@ -137,8 +139,8 @@ export function extractLinks(text: string): NoteLink[] {
 }
 
 /**
- * The links for what is typed, grouped by note. Every word typed must appear in the note's name,
- * or in the link's text or target: a note found by its name brings all its links. Notes whose
+ * The links for what is typed, grouped by note. Every word typed must appear in the note's name or
+ * aliases, or in the link's text or target: a note found by its name brings all its links. Notes whose
  * name matches come first; within that, the order given (most recently changed first, say).
  */
 export function findLinks(notes: LinkedNote[], query: string): FoundLink[] {
@@ -147,12 +149,13 @@ export function findLinks(notes: LinkedNote[], query: string): FoundLink[] {
   const byName: FoundLink[] = [];
   const byLink: FoundLink[] = [];
   for (const note of notes) {
-    if (has(note.name)) {
+    const names = [note.name, ...note.aliases].join(" ");
+    if (has(names)) {
       for (const link of note.links) byName.push({ note, link });
       continue;
     }
     for (const link of note.links) {
-      if (has(`${note.name} ${link.heading} ${link.parent} ${link.context} ${link.more} ${link.label} ${link.target}`)) byLink.push({ note, link });
+      if (has(`${names} ${link.heading} ${link.parent} ${link.context} ${link.more} ${link.label} ${link.target}`)) byLink.push({ note, link });
     }
   }
   return [...byName, ...byLink];
