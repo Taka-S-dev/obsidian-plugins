@@ -141,6 +141,17 @@
   height: var(--icon-s);
 }
 
+/* Only the body of a long dialog scrolls, so the close button stays in view. */
+.modal.secretary-entry {
+  overflow: hidden;
+}
+
+.modal.secretary-entry .modal-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
 /* While files are dragged over the dialog. */
 .modal.secretary-drop-target {
   outline: 2px dashed var(--interactive-accent);

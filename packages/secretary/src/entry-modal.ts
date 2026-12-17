@@ -49,6 +49,8 @@ export abstract class EntryModal extends Modal {
     protected s: Strings["capture"],
   ) {
     super(app);
+    // The close button stays put while a long dialog scrolls.
+    this.modalEl.addClass("secretary-entry");
   }
 
   /** The details, in a field that grows with them. Enter starts a new line; Ctrl+Enter submits. */
