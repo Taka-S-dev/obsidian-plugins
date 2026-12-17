@@ -21,6 +21,21 @@ export function tasksToggle(app: App): ((line: string, path: string) => string) 
 }
 
 /**
+ * Templater's way to make a note from a template, running the template's code as its own command
+ * does. Undefined when the plugin is not installed or enabled.
+ */
+export function templaterCreate(app: App): ((template: TFile, folder?: string, name?: string) => Promise<TFile | undefined>) | undefined {
+  const plugins = (app as unknown as { plugins?: { plugins?: Record<string, unknown> } }).plugins?.plugins;
+  const t = (plugins?.["templater-obsidian"] as { templater?: { create_new_note_from_template?: unknown } } | undefined)?.templater;
+  const create = t?.create_new_note_from_template;
+  if (typeof create !== "function") return undefined;
+  return async (template, folder, name) => {
+    const made = (await create.call(t, template, folder, name, false)) as unknown;
+    return made instanceof TFile ? made : undefined;
+  };
+}
+
+/**
  * Files dragged from Obsidian's own file list: they carry no File objects, only Obsidian's record
  * of what is being dragged. Empty when nothing from the vault is being dragged.
  */

@@ -1,5 +1,5 @@
 import { watch, type FSWatcher } from "node:fs";
-import { FileSystemAdapter, FileView, getLanguage, MarkdownView, normalizePath, Notice, Plugin, setTooltip, TAbstractFile, TFile, type WorkspaceLeaf } from "obsidian";
+import { FileSystemAdapter, FileView, getLanguage, MarkdownView, moment, normalizePath, Notice, Plugin, setTooltip, TAbstractFile, TFile, type WorkspaceLeaf } from "obsidian";
 import {
   addBulletin,
   dismiss,
@@ -36,7 +36,8 @@ import { addSubtask, addUnder, checkTask, removeBlock, uncheckTask, parseDueTask
 import { confirm } from "./confirm-modal.ts";
 import { DateModal } from "./date-modal.ts";
 import { AGENDA_VIEW, AgendaView } from "./agenda-view.ts";
-import { diskPathOf, inMainWindow, tasksToggle, workingInPopout } from "./obsidian-internals.ts";
+import { diskPathOf, inMainWindow, tasksToggle, templaterCreate, workingInPopout } from "./obsidian-internals.ts";
+import { dueOccurrence, loadMade, nextOccurrence, notePath, scheduleKey, stamp, type ScheduledNote } from "./scheduled-notes.ts";
 import { ImageViewer, type ViewerImage } from "./image-viewer.ts";
 import { setNotes } from "./notes.ts";
 import { repeatLabel } from "./rows.ts";
@@ -86,6 +87,8 @@ export default class Secretary extends Plugin {
   private ownedFiles: string[] = [];
   /** When each of them was first seen with no link to it. */
   private unlinkedSince = new Map<string, number>();
+  /** When each scheduled note was last made (see scheduled-notes.ts). */
+  private scheduledMade: Record<string, string> = {};
   /** Whether the metadata cache has finished resolving links since the plugin loaded. */
   private linksResolved = false;
   private announced: Announced = { date: "", keys: [] };
@@ -138,6 +141,7 @@ export default class Secretary extends Plugin {
     this.rejected = loadRejected(saved?.rejected);
     this.ownedFiles = loadStrings(saved?.attachments, OWNED_LIMIT);
     this.unlinkedSince = loadSince(saved?.unlinkedSince, this.ownedFiles);
+    this.scheduledMade = loadMade(saved?.scheduledMade);
     this.addSettingTab(new SecretarySettingTab(this.app, this));
     this.registerView(PANEL_VIEW, (leaf) => new SecretaryPanel(leaf, this));
     this.registerView(AGENDA_VIEW, (leaf) => new AgendaView(leaf, this));
@@ -244,6 +248,7 @@ export default class Secretary extends Plugin {
       rejected: this.rejected,
       attachments: this.ownedFiles,
       unlinkedSince: Object.fromEntries(this.unlinkedSince),
+      scheduledMade: this.scheduledMade,
     });
   }
 
@@ -411,6 +416,7 @@ export default class Secretary extends Plugin {
         await this.check();
       } while (this.rerun && this.active);
       await this.sweepAttachments();
+      await this.makeScheduledNotes();
     } finally {
       this.running = false;
     }
@@ -1301,6 +1307,77 @@ export default class Secretary extends Plugin {
   // ---- showing things ----
 
   /** A notice and a Windows notification. Links in the body are shown by their words. */
+  // ---- notes made on a schedule ----
+
+  /** Makes each scheduled note that is due (see dueOccurrence), once. */
+  private async makeScheduledNotes(): Promise<void> {
+    const now = new Date();
+    let changed = false;
+    for (const entry of this.settings.scheduledNotes) {
+      const at = dueOccurrence(entry, this.scheduledMade[scheduleKey(entry)], now);
+      if (!at || !this.active) continue;
+      // Recorded before it is made, so a failure is told once rather than every minute.
+      this.scheduledMade[scheduleKey(entry)] = stamp(at);
+      changed = true;
+      await this.makeScheduledNote(entry, at);
+    }
+    if (changed) await this.persist();
+  }
+
+  /** When a scheduled note will be made next, and where (null when the template names it). */
+  nextScheduled(entry: ScheduledNote): { at: Date; path: string | null } | null {
+    const at = nextOccurrence(entry, this.scheduledMade[scheduleKey(entry)], new Date());
+    if (!at) return null;
+    return { at, path: entry.note ? normalizePath(notePath(entry.note, (f) => moment(at).format(f))) : null };
+  }
+
+  private async makeScheduledNote(entry: ScheduledNote, at: Date): Promise<void> {
+    const c = this.s.scheduled;
+    const template = this.app.vault.getAbstractFileByPath(normalizePath(asNotePath(entry.template)));
+    if (!(template instanceof TFile)) {
+      this.announce(c.noTemplate(entry.template), "");
+      return;
+    }
+    // Where the note is expected: already there, nothing is made.
+    const expected = entry.note ? normalizePath(notePath(entry.note, (f) => moment(at).format(f))) : null;
+    if (expected && this.app.vault.getAbstractFileByPath(expected)) return;
+    try {
+      const made = await this.createFromTemplate(template, expected);
+      if (!made) throw new Error("no note");
+      this.announceNote(c.made(made.basename), made);
+    } catch (e) {
+      console.error("[secretary] could not make a scheduled note", e);
+      this.announce(c.failed(entry.template), "");
+    }
+  }
+
+  /**
+   * With Templater, the template runs as its own command would (it may name and move the note
+   * itself). Without it, the template is copied as it is, to the expected place or the top of the vault.
+   */
+  private async createFromTemplate(template: TFile, expected: string | null): Promise<TFile | undefined> {
+    const folder = expected ? folderOf(expected) : "";
+    if (folder && !this.app.vault.getAbstractFileByPath(folder)) await this.app.vault.createFolder(folder);
+    const name = expected ? expected.slice(folder ? folder.length + 1 : 0, -".md".length) : undefined;
+    const create = templaterCreate(this.app);
+    if (create) return create(template, expected ? folder || "/" : undefined, name);
+    const path = expected ?? freePath("", `${template.basename} ${ymd(new Date())}.md`, (p) => this.app.vault.getAbstractFileByPath(p) !== null);
+    return this.app.vault.create(path, await this.app.vault.read(template));
+  }
+
+  /** A notice that opens the note when clicked, and a Windows notification. */
+  private announceNote(title: string, file: TFile): void {
+    inMainWindow(() => {
+      const fragment = createFragment((f) => {
+        f.createDiv({ text: title });
+        f.createDiv({ text: file.path, cls: "secretary-notice-path" });
+      });
+      const notice = new Notice(fragment, NOTICE_MS);
+      notice.noticeEl.addEventListener("click", () => void this.app.workspace.getLeaf(false).openFile(file));
+    });
+    this.notifyWindows(title, file.path);
+  }
+
   private announce(title: string, body: string): void {
     body = plainText(body);
     // Not something just done by hand, so it goes to the main window, not a popout being worked in.

@@ -161,6 +161,15 @@ Notices and inbox items can come from other programs, so a click on a link is ke
 
 Inbox announcements happen once per reminder time per day. If Obsidian is opened later in the day, only the latest time that has passed is announced (with 09:00 and 16:30, opening at 13:00 announces the 09:00 one). Reminders are checked off, so each is announced once. What has been announced is kept in the plugin's `data.json` with the date and dropped when the day changes.
 
+## Notes made on a schedule
+
+Like a weekly review: a note made from a template every week on a set day and time. Pick the template, the day and the time under "Notes made on a schedule" in the settings; add as many as needed.
+
+- It is made once, at the first check (every minute) after the time, with a notification; clicking the one inside Obsidian opens the note.
+- One missed while Obsidian was closed is made when it is opened, until the end of the next day, and not after. That way a template that names the note by the day it is made (on Monday, for the week before, say) still gets it right.
+- With Templater installed, the template runs as a Templater template (it may name and move the note itself). Without it, the template is copied as it is.
+- **Note made** is a path without `.md`; what is in `{{ }}` is a date format, filled with the date it is made for (`Weekly/{{GGGG-[W]WW}}` becomes `Weekly/2026-W51`). When that note is already there, none is made. Under the field, the next time and path are shown. Without Templater the note is made there (or, when it is empty, at the top of the vault as "template name date").
+
 ## Commands
 
 | Command | What it does |
@@ -182,7 +191,7 @@ Path of the inbox note, path of the reminders note, the folder for attachments, 
 
 ## What the plugin keeps
 
-Besides the settings, `data.json` holds the notices (the latest 100; beyond that, the oldest read ones go first), recently handled queue files, by name, size and time (the last 200), recently rejected files (the last 20), what has been announced today, what was checked off today (for Undo, with a due task's note path and its line as it was; dropped when the day changes), the servers allowed for links (the last 200), and the paths of the files it copied for attachments, so it trashes only those, with when each was first found unlinked.
+Besides the settings, `data.json` holds the notices (the latest 100; beyond that, the oldest read ones go first), recently handled queue files, by name, size and time (the last 200), recently rejected files (the last 20), what has been announced today, when each scheduled note was last made, what was checked off today (for Undo, with a due task's note path and its line as it was; dropped when the day changes), the servers allowed for links (the last 200), and the paths of the files it copied for attachments, so it trashes only those, with when each was first found unlinked.
 
 ## Limitations
 

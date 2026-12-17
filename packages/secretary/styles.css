@@ -152,6 +152,11 @@
   overflow-y: auto;
 }
 
+/* The path of a scheduled note: wide enough for a folder and a date format. */
+.secretary-scheduled-note .setting-item-control input {
+  width: 22em;
+}
+
 /* While files are dragged over the dialog. */
 .modal.secretary-drop-target {
   outline: 2px dashed var(--interactive-accent);
