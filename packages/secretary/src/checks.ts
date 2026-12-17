@@ -163,6 +163,22 @@ export function loadAnnounced(saved: unknown, today: string): Announced {
   return { date: today, keys: [] };
 }
 
+/** What marks a reminder as already shown today. */
+export function reminderKey(r: Pick<Reminder, "date" | "time" | "text">): string {
+  return `reminder:${r.date} ${r.time} ${r.text}`;
+}
+
+/**
+ * Drops the marks of reminders no longer open in the note: checked off, moved to another time, or
+ * deleted. One written again later with the same date, time and text is then shown again. One left
+ * unchecked keeps its mark, so it is not shown again every minute.
+ */
+export function forgetGone(state: Announced, reminders: Reminder[]): Announced {
+  const open = new Set(reminders.filter((r) => !r.done).map(reminderKey));
+  const keys = state.keys.filter((k) => !k.startsWith("reminder:") || open.has(k));
+  return keys.length === state.keys.length ? state : { date: state.date, keys };
+}
+
 /** Alerts not yet announced today, and the state after announcing them. */
 export function pickNew(state: Announced, today: string, alerts: Alert[]): { next: Announced; fresh: Alert[] } {
   const keys = state.date === today ? new Set(state.keys) : new Set<string>();

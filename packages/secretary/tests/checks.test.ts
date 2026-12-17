@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { currentSlot, evaluate, loadAnnounced, parseSlots, pickNew } from "../src/checks.ts";
+import { currentSlot, evaluate, forgetGone, loadAnnounced, parseSlots, pickNew, reminderKey } from "../src/checks.ts";
 import { STRINGS } from "../src/i18n.ts";
 import { inboxItems } from "../src/inbox.ts";
 import { parseReminders, type Reminder } from "../src/reminders.ts";
@@ -120,4 +120,16 @@ test("unread notices lead the status bar; rejected files are mentioned in the de
   );
   assert.equal(r.status, "Notices 1 | Inbox 1");
   assert.deepEqual(r.details.slice(0, 3), ["Unread notices (1)", "・report ready (copilot)", s.summary.rejected(1)]);
+});
+
+test("forgetGone keeps the marks of open reminders only", () => {
+  const note = ["- [ ] 2026-11-19 10:00 call", "- [x] 2026-11-19 11:00 write", "- [ ] 2026-11-19 12:00 read"].join("\n");
+  const keys = ["inbox@09:00", "reminder:2026-11-19 10:00 call", "reminder:2026-11-19 11:00 write", "reminder:2026-11-19 09:30 gone"];
+  const state = { date: "2026-11-19", keys };
+  const next = forgetGone(state, parseReminders(note));
+  // Checked off and deleted ones go; an open one and the other alerts stay.
+  assert.deepEqual(next.keys, ["inbox@09:00", "reminder:2026-11-19 10:00 call"]);
+  assert.equal(reminderKey({ date: "2026-11-19", time: "10:00", text: "call" }), "reminder:2026-11-19 10:00 call");
+  // Nothing to drop: the same state comes back.
+  assert.equal(forgetGone(next, parseReminders(note)), next);
 });

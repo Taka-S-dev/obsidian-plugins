@@ -13,7 +13,7 @@ import {
   type Bulletin,
   type Rejected,
 } from "./bulletins.ts";
-import { currentSlot, evaluate, loadAnnounced, pickNew, type Announced, type Report, type Snapshot } from "./checks.ts";
+import { currentSlot, evaluate, forgetGone, loadAnnounced, pickNew, reminderKey, type Announced, type Report, type Snapshot } from "./checks.ts";
 import { checkedLine, doneLabel, DONE_LIMIT, dueStillDone, insertLine, lineLabel, loadDone, replaceLine, restoreLine, stillChecked, uncheck, type DoneEntry, type DoneKind } from "./done-today.ts";
 import { stringsFor, type Strings } from "./i18n.ts";
 import { appendEntry, checkItem, editItem, folderOf, findItem, formatEntry, inboxItems, otherLines, removeItem, shortDate, withoutStamp, type InboxItem } from "./inbox.ts";
@@ -448,6 +448,7 @@ export default class Secretary extends Plugin {
     this.renderPanels();
 
     if (this.announced.date !== today) this.announced = { date: today, keys: [] };
+    if (snap.reminders) this.announced = forgetGone(this.announced, snap.reminders);
     // The panel shows an edit at once; the alert waits until the reminders note has settled.
     const editedAgo = Date.now() - this.remindersEditedAt;
     let fired = false;
@@ -1222,10 +1223,10 @@ export default class Secretary extends Plugin {
    */
   private async fireReminders(due: Reminder[], today: string): Promise<boolean> {
     const keys = new Set(this.announced.keys);
-    const pending = due.filter((r) => !keys.has(`reminder:${r.date} ${r.time} ${r.text}`));
+    const pending = due.filter((r) => !keys.has(reminderKey(r)));
     if (pending.length === 0) return false;
     for (const r of pending) {
-      this.announced.keys.push(`reminder:${r.date} ${r.time} ${r.text}`);
+      this.announced.keys.push(reminderKey(r));
       // The Windows notification still helps when Obsidian could not be brought forward.
       this.notifyWindows(r.date === today ? this.s.reminder.title(r.time) : this.s.reminder.late(r.date, r.time), r.text);
     }
