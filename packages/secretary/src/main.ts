@@ -20,7 +20,8 @@ import { appendEntry, checkItem, editItem, folderOf, formatEntry, inboxItems, op
 import { LineModal } from "./line-modal.ts";
 import { plainText } from "./links.ts";
 import { LinkOpener } from "./open-link.ts";
-import { ReminderModal, type AttachmentEditor, type Extras, type LinkEditor, type SubtaskEditor } from "./reminder-modal.ts";
+import type { AttachmentEditor, LinkEditor } from "./entry-modal.ts";
+import { ReminderModal, type Extras, type SubtaskEditor } from "./reminder-modal.ts";
 import { ReminderAlert } from "./reminder-alert.ts";
 import { beep, bringToFront, flash } from "./attention.ts";
 import { PANEL_VIEW, SecretaryPanel } from "./panel.ts";
