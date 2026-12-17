@@ -50,7 +50,7 @@ export abstract class EntryModal extends Modal {
   ) {
     super(app);
     // The close button stays put while a long dialog scrolls.
-    this.modalEl.addClass("secretary-entry");
+    this.modalEl.addClass("secretary-scroll-body");
   }
 
   /** The details, in a field that grows with them. Enter starts a new line; Ctrl+Enter submits. */

@@ -64,6 +64,8 @@ export class ReminderAlert extends Modal {
   ) {
     super(app);
     this.pending = first;
+    // The close button stays put while a long list scrolls.
+    this.modalEl.addClass("secretary-scroll-body");
   }
 
   onOpen(): void {
