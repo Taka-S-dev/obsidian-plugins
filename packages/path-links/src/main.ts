@@ -1,9 +1,11 @@
-import { type Editor, getLanguage, MarkdownRenderChild, Notice, Plugin, setIcon } from "obsidian";
-import { clipboard } from "electron";
+import { type Editor, getLanguage, MarkdownRenderChild, Notice, Plugin, setIcon, TFile } from "obsidian";
+import { clipboard, shell } from "electron";
 import { confirmRiskyOpen } from "./confirm.ts";
 import { stringsFor, type Strings } from "./i18n.ts";
 import { buildLinks } from "./links.ts";
 import { copyButtons, fileLinkTarget, showSpinner, spinners } from "./live-preview.ts";
+import { LinkFinder } from "./link-finder.ts";
+import { extractLinks, linkKey, remember, type FoundLink, type LinkedNote } from "./note-links.ts";
 import { openPath } from "./open-path.ts";
 import { filePath, frontmatterEnd, InputError, insertion, parseEntries } from "./paths.ts";
 
@@ -92,12 +94,19 @@ class PathLinksBlock extends MarkdownRenderChild {
   }
 }
 
+/** How many recently opened links are kept, for the top of the link finder. */
+const RECENT_LIMIT = 50;
+
 export default class PathLinksPlugin extends Plugin {
   private s: Strings = stringsFor("en");
   private opening = new Set<string>();
+  /** Links opened from the finder, most recent first (see linkKey). */
+  private recent: string[] = [];
 
-  onload(): void {
+  async onload(): Promise<void> {
     const s = (this.s = stringsFor(getLanguage()));
+    const saved = (await this.loadData()) as { recentLinks?: unknown } | null;
+    if (Array.isArray(saved?.recentLinks)) this.recent = saved.recentLinks.filter((k): k is string => typeof k === "string").slice(0, RECENT_LIMIT);
     const copyPath = (path: string) => this.copyPath(path);
 
     this.registerMarkdownCodeBlockProcessor("path-links", (source, el, ctx) => {
@@ -157,6 +166,12 @@ export default class PathLinksPlugin extends Plugin {
     );
 
     this.addCommand({
+      id: "find-link",
+      name: s.finderCommand,
+      callback: () => void this.openFinder(),
+    });
+
+    this.addCommand({
       id: "paste-path-links",
       name: s.pasteCommand,
       // editorCallback keeps the command limited to notes being edited. The paste itself waits
@@ -170,6 +185,48 @@ export default class PathLinksPlugin extends Plugin {
         }, 0);
       }
     });
+  }
+
+  /** Reads every note for its links and opens the finder over them. */
+  private async openFinder(): Promise<void> {
+    const files = this.app.vault.getMarkdownFiles().sort((a, b) => b.stat.mtime - a.stat.mtime);
+    const notes: LinkedNote[] = [];
+    for (const file of files) {
+      const text = await this.app.vault.cachedRead(file);
+      if (!/file:|https?:/i.test(text)) continue;
+      const links = extractLinks(text);
+      if (links.length > 0) notes.push({ path: file.path, name: file.basename, links });
+    }
+    new LinkFinder(this.app, this.s, notes, this.recent, {
+      open: (row) => void this.openFound(row),
+      copy: (row) => this.copyFound(row),
+      reveal: (row) => void this.reveal(row),
+      openNote: (note) => void this.openNote(note.path),
+    }).open();
+  }
+
+  private async openFound({ link }: FoundLink): Promise<void> {
+    this.recent = remember(this.recent, linkKey(link), RECENT_LIMIT);
+    void this.saveData({ recentLinks: this.recent });
+    // Only http and https links are found, so the browser is the one to open them.
+    if (link.kind === "web") await shell.openExternal(link.target);
+    else await this.openAndReport(link.target);
+  }
+
+  private copyFound({ link }: FoundLink): void {
+    if (link.kind === "file") return this.copyPath(link.target);
+    try { clipboard.writeText(link.target); new Notice(this.s.urlCopied, 1400); }
+    catch (error) { new Notice(this.s.copyFailed(String(error))); }
+  }
+
+  private async openNote(path: string): Promise<void> {
+    const file = this.app.vault.getAbstractFileByPath(path);
+    if (file instanceof TFile) await this.app.workspace.getLeaf(false).openFile(file);
+  }
+
+  private async reveal({ note, link }: FoundLink): Promise<void> {
+    const file = this.app.vault.getAbstractFileByPath(note.path);
+    if (file instanceof TFile) await this.app.workspace.getLeaf(false).openFile(file, { eState: { line: link.line } });
   }
 
   private pasteLinks(editor: Editor): void {

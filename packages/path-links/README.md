@@ -44,6 +44,19 @@ target: "[Reports](<file://server/share/Reports>)"
 ---
 ```
 
+### Finding a link
+
+Ctrl+P → "Path Links: Find a link in notes and open it" (a hotkey can be assigned) shows a box like the quick switcher, to open a link without opening its note first.
+
+- What is typed narrows notes by name and lists each with its links indented under it; a link's text, path or URL, the heading above it, the words on its line and the item it is listed under match too.
+- A link pasted as its path is named after the words on its line ("Reports" in `- Reports: [path](...)`), else the list item it is indented under, else the nearest heading above it (`# Archive path`). A link in a table is named after the leftmost other cell with words; the other cells find it without being shown.
+- The heading goes to the right of the name and the path under it, in small type; for the links opened lately, the note too. Words separated by spaces must all appear.
+- With nothing typed, the links opened lately (up to 5) come first, then the notes with links, most recently changed first.
+- Besides ↑↓, Ctrl+N / Ctrl+J move down and Ctrl+P / Ctrl+K up.
+- Enter on a link opens it (a folder in Explorer, a URL in the browser, as a click on the link would). Shift+Enter copies the path or URL; Alt+Enter opens the note at that line. Enter on a note opens the note.
+- It finds `file://` and `http(s)://` links (`[name](...)`, `<...>` and bare URLs), not those in code blocks.
+- The links opened lately (up to 50) are kept in the plugin's `data.json`.
+
 ## How links open
 
 Folders are opened by passing the original path to explorer.exe as a single argument. Obsidian's default handling opens folders behind the Obsidian window. Files open in their associated application. If the folder check or the launch fails, Obsidian's default handling is used. No shell command string is ever built. Bringing Explorer to the front is subject to Windows' focus rules, so it is not guaranteed on every system.

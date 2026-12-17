@@ -39,3 +39,23 @@
 }
 @keyframes path-links-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .path-links-opening::after, .path-links-spinner { animation-duration: 2.8s; } }
+
+/* The link finder: notes, with their links indented under them; the path small under a link. */
+.path-links-finder-line { display: flex; align-items: flex-start; gap: 8px; }
+.path-links-finder-icon { display: flex; flex: 0 0 16px; padding-top: 2px; color: var(--text-muted); }
+.path-links-finder-icon svg { width: 16px; height: 16px; }
+.path-links-finder-text { min-width: 0; overflow-wrap: anywhere; }
+.path-links-finder-note .path-links-finder-text > div:first-child { font-weight: var(--font-semibold); }
+/*
+ * A note: a line in the accent colour down its left edge. Its links: a thin guide line down from
+ * it, as in the file explorer. Neither fills the background, which shows the row picked.
+ */
+.suggestion-item.path-links-finder-note { position: relative; margin-top: 6px; }
+.suggestion-item.path-links-finder-note::before { content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: 3px; border-radius: 2px; background: var(--interactive-accent); }
+.suggestion-item.path-links-finder-note:first-child { margin-top: 0; }
+.suggestion-item.path-links-finder-link { position: relative; }
+.suggestion-item.path-links-finder-link::before { content: ""; position: absolute; top: 0; bottom: 0; left: calc(var(--size-4-3) + 7px); border-left: 1px solid var(--background-modifier-border-hover); }
+.suggestion-item.path-links-finder-link { padding-left: calc(var(--size-4-3) + 24px); }
+.path-links-finder-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
+.path-links-finder-heading { color: var(--text-faint); font-size: var(--font-ui-smaller); }
+.path-links-finder-sub { color: var(--text-faint); font-size: var(--font-ui-smaller); }

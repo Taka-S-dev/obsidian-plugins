@@ -1,0 +1,127 @@
+import { type App, setIcon, SuggestModal } from "obsidian";
+import type { Strings } from "./i18n.ts";
+import { findLinks, linkKey, linkTitle, type FoundLink, type LinkedNote } from "./note-links.ts";
+
+/**
+ * One row: a note, which opens the note; a link, listed under its note; or a link opened lately,
+ * at the top with its note named under it.
+ */
+type Row = { kind: "note"; note: LinkedNote } | ({ kind: "link"; recent: boolean } & FoundLink);
+
+export interface FinderActions {
+  open(found: FoundLink): void;
+  copy(found: FoundLink): void;
+  /** Opens the note at the link's line. */
+  reveal(found: FoundLink): void;
+  openNote(note: LinkedNote): void;
+}
+
+const RECENT_SHOWN = 5;
+
+/**
+ * Like the quick switcher, but for the links in notes: typing a note's name lists the note with
+ * its links under it. Enter on a link opens it without opening the note; on the note, the note.
+ * With nothing typed, the links opened lately come first.
+ */
+export class LinkFinder extends SuggestModal<Row> {
+  constructor(
+    app: App,
+    private s: Strings,
+    private notes: LinkedNote[],
+    private recent: string[],
+    private actions: FinderActions,
+  ) {
+    super(app);
+    this.setPlaceholder(s.finder.placeholder);
+    this.emptyStateText = s.finder.empty;
+    this.limit = 300;
+    this.setInstructions([
+      { command: "↑↓ ctrl n/p ctrl j/k", purpose: s.finder.move },
+      { command: "↵", purpose: s.finder.open },
+      { command: "shift ↵", purpose: s.finder.copy },
+      { command: "alt ↵", purpose: s.finder.reveal },
+    ]);
+    // The other keys act on the row picked, then close, as Enter does. On a note, both open it.
+    const on = (mod: "Shift" | "Alt", act: (found: FoundLink) => void) =>
+      this.scope.register([mod], "Enter", (e) => {
+        const row = this.selected();
+        if (!row || e.isComposing) return;
+        e.preventDefault();
+        this.close();
+        if (row.kind === "note") this.actions.openNote(row.note);
+        else act(row);
+        return false;
+      });
+    on("Shift", (found) => this.actions.copy(found));
+    on("Alt", (found) => this.actions.reveal(found));
+    // Ctrl+J down and Ctrl+K up, as in Vim; Obsidian's list already takes Ctrl+N and Ctrl+P. Only
+    // while the box is open: the link shortcut keeps Ctrl+K everywhere else. Keys are matched in
+    // capitals.
+    for (const [key, down] of [["J", true], ["K", false]] as const) {
+      this.scope.register(["Ctrl"], key, (e) => {
+        const chooser = this.list();
+        if (down) chooser?.moveDown?.(e);
+        else chooser?.moveUp?.(e);
+        return false;
+      });
+    }
+  }
+
+  getSuggestions(query: string): Row[] {
+    const rows: Row[] = [];
+    const found = findLinks(this.notes, query);
+    if (query.trim() === "") {
+      const byKey = new Map(found.map((f) => [linkKey(f.link), f]));
+      for (const f of this.recent.flatMap((k) => byKey.get(k) ?? []).slice(0, RECENT_SHOWN)) rows.push({ kind: "link", recent: true, ...f });
+    }
+    // Each note once, before its links.
+    let last: LinkedNote | null = null;
+    for (const f of found) {
+      if (f.note !== last) rows.push({ kind: "note", note: f.note });
+      last = f.note;
+      rows.push({ kind: "link", recent: false, ...f });
+    }
+    return rows;
+  }
+
+  renderSuggestion(row: Row, el: HTMLElement): void {
+    el.addClass("path-links-finder-row");
+    if (row.kind === "note") {
+      el.addClass("path-links-finder-note");
+      const line = el.createDiv({ cls: "path-links-finder-line" });
+      setIcon(line.createSpan({ cls: "path-links-finder-icon" }), "file-text");
+      const text = line.createDiv({ cls: "path-links-finder-text" });
+      text.createDiv({ text: row.note.name });
+      const folder = row.note.path.includes("/") ? row.note.path.slice(0, row.note.path.lastIndexOf("/")) : "";
+      if (folder) text.createDiv({ cls: "path-links-finder-sub", text: folder });
+      return;
+    }
+    if (!row.recent) el.addClass("path-links-finder-link");
+    const line = el.createDiv({ cls: "path-links-finder-line" });
+    setIcon(line.createSpan({ cls: "path-links-finder-icon" }), row.recent ? "history" : row.link.kind === "file" ? "folder-open" : "globe");
+    const text = line.createDiv({ cls: "path-links-finder-text" });
+    const title = linkTitle(row.link);
+    const head = text.createDiv({ cls: "path-links-finder-title" });
+    head.createSpan({ text: title });
+    // The heading it is under, when it is not already the name.
+    if (row.link.heading && row.link.heading !== title) head.createSpan({ cls: "path-links-finder-heading", text: `# ${row.link.heading}` });
+    const sub = [...(row.recent ? [row.note.name] : []), ...(row.link.target !== title ? [row.link.target] : [])];
+    if (sub.length > 0) text.createDiv({ cls: "path-links-finder-sub", text: sub.join(" · ") });
+  }
+
+  onChooseSuggestion(row: Row): void {
+    if (row.kind === "note") this.actions.openNote(row.note);
+    else this.actions.open(row);
+  }
+
+  /** The row picked with the arrow keys. */
+  private selected(): Row | undefined {
+    const chooser = this.list();
+    return chooser?.values?.[chooser.selectedItem ?? -1];
+  }
+
+  /** The list's own selection: SuggestModal keeps it in its chooser field, outside the API. */
+  private list(): { values?: Row[]; selectedItem?: number; moveUp?(e: KeyboardEvent): void; moveDown?(e: KeyboardEvent): void } | undefined {
+    return (this as unknown as { chooser?: ReturnType<LinkFinder["list"]> }).chooser;
+  }
+}

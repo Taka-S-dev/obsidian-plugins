@@ -3,5 +3,5 @@ declare module "electron" {
     readText(): string;
     writeText(text: string): void;
   };
-  export const shell: { openPath(path: string): Promise<string> };
+  export const shell: { openPath(path: string): Promise<string>; openExternal(url: string): Promise<void> };
 }
