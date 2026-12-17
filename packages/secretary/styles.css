@@ -192,6 +192,21 @@
   gap: var(--size-4-2);
 }
 
+/* Snooze them all: above the list, so it is in view however many there are. */
+.secretary-alert-all {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--size-4-2);
+  padding: var(--size-4-2) 0 var(--size-4-3);
+  border-bottom: var(--border-width) solid var(--background-modifier-border);
+}
+
+.secretary-alert-all-label {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
 .secretary-alert-error {
   margin-top: var(--size-4-1);
   color: var(--text-error);

@@ -24,6 +24,7 @@ import { plainText } from "./links.ts";
 import { LinkOpener } from "./open-link.ts";
 import type { AttachmentEditor, LinkEditor } from "./entry-modal.ts";
 import { ReminderModal, type Extras, type SubtaskEditor } from "./reminder-modal.ts";
+import { MoveAllModal } from "./move-all-modal.ts";
 import { ReminderAlert } from "./reminder-alert.ts";
 import { beep, bringToFront, flash } from "./attention.ts";
 import { PANEL_VIEW, SecretaryPanel } from "./panel.ts";
@@ -1268,6 +1269,8 @@ export default class Secretary extends Plugin {
               () => resolve(null),
             ).open();
           }),
+        pickAll: (count) => new Promise((resolve) => new MoveAllModal(this.app, this.s, count, resolve).open()),
+        moveTo: (r, date, time) => this.updateReminder(r, (content) => rescheduleOnce(content, r, date, time, new Date())),
         // Closing the alert leaves what is left unchecked: it stays in the panel, marked overdue,
         // to be checked off there once it is done.
         closed: () => {

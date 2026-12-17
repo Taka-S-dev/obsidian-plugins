@@ -26,6 +26,10 @@ export interface ReminderAlertActions {
   tomorrow(r: Reminder): Promise<boolean>;
   /** Asks for a date and time (and the text) in the reminder modal; null when that is cancelled. */
   pick(r: Reminder): Promise<boolean | null>;
+  /** Asks for one date and time for that many reminders; null when that is cancelled. */
+  pickAll(count: number): Promise<{ date: string; time: string } | null>;
+  /** Moves the reminder to that date and time. */
+  moveTo(r: Reminder, date: string, time: string): Promise<boolean>;
   /** The alert closed, possibly with reminders still in it; they stay unchecked. */
   closed(): void;
 }
@@ -39,7 +43,15 @@ export class ReminderAlert extends Modal {
   private readonly left = new Map<Reminder, HTMLElement>();
   /** Each row's time, relabelled when the day changes while the alert is open. */
   private readonly times = new Map<Reminder, HTMLElement>();
+  /** Runs an action on one row as its own button would. */
+  private readonly runs = new Map<Reminder, (action: () => Promise<boolean | null>) => Promise<void>>();
   private listEl!: HTMLElement;
+  /** Snoozes every reminder left at once; shown while there are two or more. */
+  private bulkEl!: HTMLElement;
+  private readonly bulkButtons: ButtonComponent[] = [];
+  /** The bulk buttons wait like a row's do, counted from the latest reminder to come in. */
+  private bulkReadyAt = 0;
+  private bulkBusy = false;
   /** Reminders handed in before the alert was drawn. */
   private pending: Reminder[];
 
@@ -59,9 +71,11 @@ export class ReminderAlert extends Modal {
     contentEl.addClass("secretary-alert");
     this.titleEl.setText(this.s.alert.title);
     this.keepOpenOnOutsideClick();
+    this.bulkSection(contentEl);
     this.listEl = contentEl.createDiv();
     for (const r of this.pending) this.addRow(r);
     this.pending = [];
+    this.updateBulk();
     const footer = contentEl.createDiv({ cls: "modal-button-container" });
     new ButtonComponent(footer).setButtonText(this.s.alert.ok).setCta().onClick(() => this.close());
     // Keys being typed when the alert comes up go to the alert itself, not to a button: Enter or
@@ -86,6 +100,7 @@ export class ReminderAlert extends Modal {
       return;
     }
     for (const r of fresh) this.addRow(r);
+    this.updateBulk();
   }
 
   onClose(): void {
@@ -139,7 +154,9 @@ export class ReminderAlert extends Modal {
     buttons.addEventListener("pointerdown", () => (pressedAt = Date.now()), true);
     const ready = (event: MouseEvent) => Date.now() >= readyAt && (event.detail === 0 || pressedAt >= readyAt);
     const act = async (event: MouseEvent, run: () => Promise<boolean | null>) => {
-      if (!ready(event)) return;
+      if (ready(event)) await perform(run);
+    };
+    const perform = async (run: () => Promise<boolean | null>) => {
       all.forEach((b) => b.setDisabled(true));
       error.setText("");
       let ok: boolean | null = false;
@@ -161,8 +178,11 @@ export class ReminderAlert extends Modal {
       row.remove();
       this.left.delete(r);
       this.times.delete(r);
+      this.runs.delete(r);
       if (this.left.size === 0) this.close();
+      else this.updateBulk();
     };
+    this.runs.set(r, perform);
     all.push(new ButtonComponent(buttons).setButtonText(a.done).setCta().onClick((e) => void act(e, () => this.actions.done(r))));
     for (const minutes of SNOOZE_MINUTES) {
       all.push(new ButtonComponent(buttons).setButtonText(a.snooze(minutes)).onClick((e) => void act(e, () => this.actions.snooze(r, minutes))));
@@ -175,6 +195,62 @@ export class ReminderAlert extends Modal {
       if (row.isConnected) all.forEach((b) => b.setDisabled(false));
     }, ARM_MS);
     this.left.set(r, row);
+    this.bulkReadyAt = readyAt;
+    this.bulkButtons.forEach((b) => b.setDisabled(true));
+    window.setTimeout(() => this.updateBulk(), ARM_MS);
+  }
+
+  /** "All of them": the same snooze and tomorrow buttons, for every reminder still in the alert. */
+  private bulkSection(parent: HTMLElement): void {
+    const a = this.s.alert;
+    this.bulkEl = parent.createDiv({ cls: "secretary-alert-all" });
+    this.bulkEl.createSpan({ cls: "secretary-alert-all-label", text: a.all });
+    const buttons = this.bulkEl.createDiv({ cls: "secretary-alert-buttons" });
+    let pressedAt = 0;
+    buttons.addEventListener("pointerdown", () => (pressedAt = Date.now()), true);
+    const bulk = (event: MouseEvent, action: (r: Reminder) => Promise<boolean>) => {
+      const ready = Date.now() >= this.bulkReadyAt && (event.detail === 0 || pressedAt >= this.bulkReadyAt);
+      if (ready && !this.bulkBusy) void this.runAll(action);
+    };
+    for (const minutes of SNOOZE_MINUTES) {
+      this.bulkButtons.push(new ButtonComponent(buttons).setButtonText(a.snooze(minutes)).onClick((e) => bulk(e, (r) => this.actions.snooze(r, minutes))));
+    }
+    this.bulkButtons.push(new ButtonComponent(buttons).setButtonText(a.tomorrow).setTooltip(a.allTomorrowTooltip).onClick((e) => bulk(e, (r) => this.actions.tomorrow(r))));
+    // One date and time for them all. Only the reminders there when it was pressed move: one that
+    // comes due while the time is being picked was not counted in it.
+    this.bulkButtons.push(
+      new ButtonComponent(buttons).setButtonText(a.pick).onClick((e) => {
+        const ready = Date.now() >= this.bulkReadyAt && (e.detail === 0 || pressedAt >= this.bulkReadyAt);
+        if (!ready || this.bulkBusy) return;
+        const list = [...this.left.keys()];
+        this.bulkBusy = true;
+        this.updateBulk();
+        void this.actions.pickAll(list.length).then((at) => {
+          this.bulkBusy = false;
+          if (at) void this.runAll((r) => this.actions.moveTo(r, at.date, at.time), list);
+          else this.updateBulk();
+        });
+      }),
+    );
+  }
+
+  /** One at a time, so each line is rewritten in turn. One that fails stays, with its message. */
+  private async runAll(action: (r: Reminder) => Promise<boolean>, list = [...this.left.keys()]): Promise<void> {
+    this.bulkBusy = true;
+    this.bulkButtons.forEach((b) => b.setDisabled(true));
+    try {
+      for (const r of list) await this.runs.get(r)?.(() => action(r));
+    } finally {
+      this.bulkBusy = false;
+      this.updateBulk();
+    }
+  }
+
+  private updateBulk(): void {
+    if (!this.bulkEl) return;
+    this.bulkEl.toggle(this.left.size >= 2);
+    const disabled = this.bulkBusy || Date.now() < this.bulkReadyAt;
+    this.bulkButtons.forEach((b) => b.setDisabled(disabled));
   }
 
   /** The time alone for today's reminders; the date too, marked as passed, for earlier ones. */
