@@ -5,7 +5,7 @@ import { shortDate, splitStamp } from "./inbox.ts";
 import { tabHeaderEl } from "./obsidian-internals.ts";
 import { dueReminders, laterDays, listedAsDue, upcomingToday, type Reminder } from "./reminders.ts";
 import { classifyDue, daysBetween, type DueTask } from "./tasks.ts";
-import { dueRow, reminderRow } from "./rows.ts";
+import { dueRow, extrasMarks, reminderRow } from "./rows.ts";
 import { weekday } from "./agenda.ts";
 import { hm, ymd } from "./time.ts";
 import type Secretary from "./main";
@@ -188,15 +188,16 @@ export class SecretaryPanel extends ItemView {
       ],
     });
     if (inbox.length === 0) iBody.createDiv({ cls: "secretary-empty", text: t.emptyInbox });
-    // As with reminders: clicking an item edits its text, Ctrl+click or its menu opens its line.
+    // As with reminders: clicking an item edits it, Ctrl+click or its menu opens its line.
     // Each can also become a reminder (it then leaves the inbox) or be checked off as dealt with.
     for (const item of inbox) {
       const row = iBody.createDiv({ cls: "secretary-row secretary-clickable secretary-reminder" });
       // When it was added is a muted, short label, so the text has the row.
       const text = row.createDiv({ cls: "secretary-reminder-text" });
-      const parts = splitStamp(item, ymd(now));
+      const parts = splitStamp(item.text, ymd(now));
       if (parts) text.createSpan({ cls: "secretary-stamp", text: parts.stamp });
-      this.plugin.links.render(text.createSpan(), parts?.text ?? item);
+      this.plugin.links.render(text.createSpan(), parts?.text ?? item.text);
+      extrasMarks(this.plugin, text, item, () => this.plugin.editInboxItem(item));
       row.addEventListener("click", (event) => {
         if (event.ctrlKey || event.metaKey) void this.plugin.openInboxItem(item);
         else this.plugin.editInboxItem(item);

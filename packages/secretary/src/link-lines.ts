@@ -27,8 +27,8 @@ export function linkLine(link: string): string {
   return `- 🔗 ${link}`;
 }
 
-/** The indices of the link lines right under the reminder at `at` (not those of its subtasks). */
-function linkLineIndices(lines: string[], at: number): number[] {
+/** The indices of the link lines right under the entry at `at` (not those of its subtasks). */
+export function linkLineIndices(lines: string[], at: number): number[] {
   const last = lastLineUnder(lines, at);
   let level = Infinity;
   for (let i = at + 1; i <= last; i++) {
@@ -63,10 +63,13 @@ export function setLinks(content: string, at: number, links: string[]): string |
   return lines.join("\n");
 }
 
-/** A new reminder or task line with its details and links under it, for appending to the note. */
-export function withExtras(line: string, notes: string, links: string[]): string {
+/**
+ * A new reminder, task or inbox line with its details, its links and any `more` lines (files,
+ * subtasks) under it, for appending to the note.
+ */
+export function withExtras(line: string, notes: string, links: string[], more: string[] = []): string {
   const indent = childIndent([line], 0);
-  return [line, ...noteLines(notes, indent), ...links.map((l) => indent + linkLine(l))].join("\n");
+  return [line, ...noteLines(notes, indent), ...links.map((l) => indent + linkLine(l)), ...more.map((l) => indent + l)].join("\n");
 }
 
 /**

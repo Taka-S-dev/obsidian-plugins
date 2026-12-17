@@ -49,7 +49,7 @@ const en = {
   },
   capture: {
     title: "Add to inbox",
-    hint: "One line, added to the end of the inbox note.",
+    hint: "One line is enough. Details, links and files only if you need them.",
     placeholder: "e.g. Return the library books by Friday",
     submit: "Add",
     save: "Save",
@@ -105,7 +105,7 @@ const en = {
     notesHeading: "Details",
     notesPlaceholder: "What does not fit on one line. Ctrl+Enter saves",
     linksHeading: "Links",
-    linksNote: "Saved with the reminder",
+    linksNote: "Saved when you add it",
     linksNoteNow: "Saved at once",
     linkAdd: "Paste a path or URL (or type one and press Enter)",
     linkRemove: "Take off",
@@ -118,7 +118,7 @@ const en = {
     attachFailed: (name: string) => `Could not attach "${name}".`,
     movedToReminder: (date: string, time: string, text: string) => `Moved to a reminder for ${date} ${time}: ${text}`,
     inboxKept: "The reminder was added, but the inbox line had changed, so it was left there.",
-    inboxChanged: "The inbox line had changed, so it was not checked off. Open the inbox note to edit it.",
+    inboxChanged: "The inbox line had changed, so it was left as it is. Open the inbox note to edit it.",
   },
   viewer: {
     prev: "Previous picture (←)",
@@ -267,7 +267,7 @@ const en = {
       `Path in the vault. Empty for "${fallback}". Other tools can add reminders by appending lines to it.`,
     attachmentsFolder: "Folder for attachments",
     attachmentsFolderDesc: (fallback: string) =>
-      `Where files attached to a reminder are copied. Empty for "${fallback}". A copied file goes to the trash once no note links to it.`,
+      `Where files attached to a reminder or inbox item are copied. Empty for "${fallback}". A copied file goes to the trash once no note links to it.`,
     summaryTimes: "Summary times",
     summaryTimesDesc:
       "Comma-separated, 24-hour (e.g. 09:00, 16:30). After each time passes, unsorted inbox items and tasks overdue or due today or tomorrow are announced once. Opening Obsidian later in the day announces the latest time that has passed. Empty turns them off.",
@@ -333,7 +333,7 @@ const ja: Strings = {
   },
   capture: {
     title: "受信箱に追加",
-    hint: "受信箱のノートの末尾に 1 行足す。",
+    hint: "1 行だけでも足せる。詳細・リンク・添付は要るときだけ。",
     placeholder: "例: 図書館の本を金曜までに返す",
     submit: "追加",
     save: "保存",
@@ -401,7 +401,7 @@ const ja: Strings = {
     attachFailed: (name) => `「${name}」を添付できませんでした。`,
     movedToReminder: (date, time, text) => `${date} ${time} のリマインダーにしました: ${text}`,
     inboxKept: "リマインダーは追加しましたが、受信箱の行が変わっていたので、受信箱にも残っています。",
-    inboxChanged: "受信箱の行が変わっていたため、チェックを付けませんでした。受信箱のノートを開いて直してください。",
+    inboxChanged: "受信箱の行が変わっていたため、書き換えませんでした。受信箱のノートを開いて直してください。",
   },
   viewer: {
     prev: "前の画像（←）",
@@ -546,7 +546,7 @@ const ja: Strings = {
     remindersPath: "リマインダーのノート",
     remindersPathDesc: (fallback) => `Vault の中のパス。空なら「${fallback}」。ほかの道具も、行を書き足せばリマインダーを追加できる。`,
     attachmentsFolder: "添付のフォルダ",
-    attachmentsFolderDesc: (fallback) => `リマインダーに添付したファイルをコピーする場所。空なら「${fallback}」。コピーしたファイルは、どのノートからもリンクされなくなったらごみ箱へ移す。`,
+    attachmentsFolderDesc: (fallback) => `リマインダーや受信箱の項目に添付したファイルをコピーする場所。空なら「${fallback}」。コピーしたファイルは、どのノートからもリンクされなくなったらごみ箱へ移す。`,
     summaryTimes: "まとめて知らせる時刻",
     summaryTimesDesc:
       "カンマ区切り、24時間表記（例: 09:00, 16:30）。それぞれの時刻を過ぎたら、受信箱の未整理と、期限を過ぎた・今日・明日が期限のタスクを一度ずつ知らせる。途中で Obsidian を開いたときは、過ぎた中で一番新しい時刻の分を知らせる。空にすると知らせない。",

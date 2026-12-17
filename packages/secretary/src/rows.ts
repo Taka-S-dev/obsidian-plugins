@@ -3,7 +3,7 @@ import { Menu, getIcon, setIcon, setTooltip } from "obsidian";
 import type { Reminder } from "./reminders.ts";
 import { shortDate } from "./inbox.ts";
 import { plainText } from "./links.ts";
-import { isImage } from "./attachments.ts";
+import { isImage, type Attachment } from "./attachments.ts";
 import { ruleLabel } from "./repeat.ts";
 import { ymd } from "./time.ts";
 import { addDays, progress, type DueTask, type SubtaskHost } from "./tasks.ts";
@@ -152,6 +152,50 @@ function subtaskRows(plugin: Secretary, body: HTMLElement, host: SubtaskHost): v
 }
 
 /**
+ * The marks for what is kept under a reminder or inbox item: its details, links and files. `edit`
+ * opens its dialog, where they are listed.
+ */
+export function extrasMarks(plugin: Secretary, text: HTMLElement, e: { notes: string; links: string[]; attachments: Attachment[] }, edit: () => void): void {
+  const t = plugin.s.panel;
+  if (e.notes) {
+    // A mark for the details, which the tooltip shows; a click opens the entry with them.
+    glue(text);
+    const chip = text.createSpan({ cls: "secretary-subtask-count secretary-notes-mark" });
+    mark(chip, "align-left");
+    setTooltip(chip, notesTip(e.notes));
+    chip.addEventListener("click", (event) => {
+      event.stopPropagation();
+      edit();
+    });
+  }
+  if (e.links.length > 0) {
+    // The entry's links: a click opens the one there is, or lists them to pick from.
+    glue(text);
+    const chip = text.createSpan({ cls: "secretary-subtask-count secretary-links-mark" });
+    mark(chip, "link");
+    chip.appendText(`\u00A0${e.links.length}`);
+    setTooltip(chip, e.links.map((l) => plainText(l)).join("\n"));
+    chip.addEventListener("click", (event) => {
+      event.stopPropagation();
+      plugin.links.openAny(e.links, event);
+    });
+  }
+  if (e.attachments.length > 0) {
+    // How many files are attached; a click opens the entry, where they are listed.
+    glue(text);
+    const chip = text.createSpan({ cls: "secretary-subtask-count secretary-attachment-count" });
+    // A picture's mark when every file is a picture, a paperclip otherwise.
+    mark(chip, e.attachments.every((a) => isImage(a.target)) ? "image" : "paperclip");
+    chip.appendText(`\u00A0${e.attachments.length}`);
+    setTooltip(chip, t.attachmentsTip(e.attachments.length));
+    chip.addEventListener("click", (event) => {
+      event.stopPropagation();
+      edit();
+    });
+  }
+}
+
+/**
  * A reminder, after its time (and "overdue" once passed). Clicking it edits its date, time and
  * text; Ctrl+click, or its menu, opens its line in the note. Done checks it off. Its subtasks are
  * shown as a due task's are.
@@ -177,42 +221,7 @@ export function reminderRow(plugin: Secretary, body: HTMLElement, r: Reminder, w
   }
   const host = plugin.reminderHost(r);
   const shown = subtaskChip(plugin, text, host);
-  if (r.notes) {
-    // A mark for the details, which the tooltip shows; a click opens the reminder with them.
-    glue(text);
-    const chip = text.createSpan({ cls: "secretary-subtask-count secretary-notes-mark" });
-    mark(chip, "align-left");
-    setTooltip(chip, notesTip(r.notes));
-    chip.addEventListener("click", (event) => {
-      event.stopPropagation();
-      plugin.editReminder(r);
-    });
-  }
-  if (r.links.length > 0) {
-    // The reminder's links: a click opens the one there is, or lists them to pick from.
-    glue(text);
-    const chip = text.createSpan({ cls: "secretary-subtask-count secretary-links-mark" });
-    mark(chip, "link");
-    chip.appendText(`\u00A0${r.links.length}`);
-    setTooltip(chip, r.links.map((l) => plainText(l)).join("\n"));
-    chip.addEventListener("click", (event) => {
-      event.stopPropagation();
-      plugin.links.openAny(r.links, event);
-    });
-  }
-  if (r.attachments.length > 0) {
-    // How many files are attached; a click opens the reminder, where they are listed.
-    glue(text);
-    const chip = text.createSpan({ cls: "secretary-subtask-count secretary-attachment-count" });
-    // A picture's mark when every file is a picture, a paperclip otherwise.
-    mark(chip, r.attachments.every((a) => isImage(a.target)) ? "image" : "paperclip");
-    chip.appendText(`\u00A0${r.attachments.length}`);
-    setTooltip(chip, t.attachmentsTip(r.attachments.length));
-    chip.addEventListener("click", (event) => {
-      event.stopPropagation();
-      plugin.editReminder(r);
-    });
-  }
+  extrasMarks(plugin, text, r, () => plugin.editReminder(r));
   row.addEventListener("click", (event) => {
     if (event.ctrlKey || event.metaKey) void plugin.openReminder(r);
     else plugin.editReminder(r);

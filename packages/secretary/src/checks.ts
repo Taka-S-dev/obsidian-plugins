@@ -4,6 +4,7 @@
 
 import { unread, type Bulletin, type Rejected } from "./bulletins.ts";
 import type { Strings } from "./i18n.ts";
+import type { InboxItem } from "./inbox.ts";
 import { upcomingToday, type Reminder } from "./reminders.ts";
 import { plainText } from "./links.ts";
 import { classifyDue, type DueTask } from "./tasks.ts";
@@ -11,7 +12,7 @@ import { classifyDue, type DueTask } from "./tasks.ts";
 export interface Snapshot {
   now: Date;
   /** Unsorted inbox items; null when the inbox note does not exist. */
-  inbox: string[] | null;
+  inbox: InboxItem[] | null;
   /** null when the reminders note does not exist. */
   reminders: Reminder[] | null;
   /** Announcements received through the queue, newest first. */
@@ -55,7 +56,7 @@ function shorten(text: string): string {
 }
 
 export const inboxCheck: Check = (snap, slot, s) => {
-  const items = snap.inbox ?? [];
+  const items = (snap.inbox ?? []).map((i) => i.text);
   if (items.length === 0) return { details: [], alerts: [] };
   const alerts: Alert[] =
     slot === null

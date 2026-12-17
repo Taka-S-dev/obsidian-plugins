@@ -41,6 +41,7 @@ test("new links go right after the details, before subtasks", () => {
 
 test("a new line is written with its details and links under it", () => {
   assert.equal(withExtras("- [ ] 2026-12-16 10:00 A", "x", ["[[N]]"]), "- [ ] 2026-12-16 10:00 A\n    x\n    - 🔗 [[N]]");
+  assert.equal(withExtras("- [ ] A", "", [], ["- [ ] b", "- 📎 [[c.png]]"]), "- [ ] A\n    - [ ] b\n    - 📎 [[c.png]]");
   assert.equal(withExtras("- [ ] 2026-12-16 10:00 A", "", []), "- [ ] 2026-12-16 10:00 A");
 });
 

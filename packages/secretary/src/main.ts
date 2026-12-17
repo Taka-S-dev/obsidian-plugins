@@ -16,8 +16,10 @@ import {
 import { currentSlot, evaluate, loadAnnounced, pickNew, type Announced, type Report, type Snapshot } from "./checks.ts";
 import { checkedLine, doneLabel, DONE_LIMIT, dueStillDone, insertLine, lineLabel, loadDone, replaceLine, restoreLine, stillChecked, uncheck, type DoneEntry, type DoneKind } from "./done-today.ts";
 import { stringsFor, type Strings } from "./i18n.ts";
-import { appendEntry, checkItem, editItem, folderOf, formatEntry, inboxItems, openItems, removeItem, shortDate, withoutStamp, type InboxItem } from "./inbox.ts";
+import { appendEntry, checkItem, editItem, folderOf, findItem, formatEntry, inboxItems, otherLines, removeItem, shortDate, withoutStamp, type InboxItem } from "./inbox.ts";
+import { InboxModal } from "./inbox-modal.ts";
 import { LineModal } from "./line-modal.ts";
+import { PendingAttachments } from "./pending-attachments.ts";
 import { plainText } from "./links.ts";
 import { LinkOpener } from "./open-link.ts";
 import type { AttachmentEditor, LinkEditor } from "./entry-modal.ts";
@@ -426,7 +428,7 @@ export default class Secretary extends Plugin {
     const dueTasks = collected === null ? null : [...collected, ...reminderDueTasks(reminders ?? [], this.remindersPath())];
     const snap: Snapshot = {
       now,
-      inbox: inboxText === null ? null : openItems(inboxText),
+      inbox: inboxText === null ? null : inboxItems(inboxText),
       reminders,
       bulletins: this.bulletins,
       rejected: this.rejected,
@@ -502,12 +504,45 @@ export default class Secretary extends Plugin {
     await this.openLine(this.remindersPath(), r.line);
   }
 
-  /** Opens the inbox note at the first unchecked line with this text (or at the top if it moved). */
-  async openInboxItem(text: string): Promise<void> {
+  /** Opens the inbox note at the item's line (or at the top if it is gone). */
+  async openInboxItem(item: InboxItem): Promise<void> {
     const file = this.app.vault.getAbstractFileByPath(this.inboxPath());
     if (!(file instanceof TFile)) return;
-    const item = inboxItems(await this.app.vault.cachedRead(file)).find((i) => i.text === text);
-    await this.app.workspace.getLeaf(false).openFile(file, item ? { eState: { line: item.line } } : undefined);
+    const at = findItem(await this.app.vault.cachedRead(file), item);
+    await this.app.workspace.getLeaf(false).openFile(file, at ? { eState: { line: at.line } } : undefined);
+  }
+
+  /** The files and links under a line of a note, changed in its dialog; each change is written at once. */
+  private attachmentEditor(path: string, current: () => Promise<EntryLine & { attachments: Attachment[] }>): AttachmentEditor {
+    return {
+      render: (el, att, all) => this.renderAttachment(el, att, all, path),
+      load: async () => (await current()).attachments,
+      thumbnail: (att) => this.thumbnailOf(att, path),
+      open: (att, all) => this.openAttachment(att, all, path),
+      add: async (files) => this.attachFiles(path, await current(), files),
+      addVault: async (files) => this.attachVaultFiles(path, await current(), files),
+      remove: (att) => this.detachFile(path, att),
+    };
+  }
+
+  private linkEditor(path: string, current: () => Promise<EntryLine & { links: string[] }>): LinkEditor {
+    return {
+      load: async () => (await current()).links,
+      save: async (links) => {
+        const at = await current();
+        const ok = await this.rewriteLine(path, (content) =>
+          content.split("\n")[at.line]?.replace(/\r$/, "") === at.raw ? setLinks(content, at.line, links) : null,
+        );
+        if (!ok) new Notice(this.changedText(path), NOTICE_MS);
+        await this.tick();
+        return ok;
+      },
+    };
+  }
+
+  /** What to say when an entry's line was no longer as it was read. */
+  private changedText(path: string): string {
+    return path === this.inboxPath() ? this.s.capture.inboxChanged : this.s.alert.failed;
   }
 
   /** Changes a reminder's date, time or text from the panel, in the reminder modal. */
@@ -527,29 +562,9 @@ export default class Secretary extends Plugin {
       remove: (sub) => this.deleteSubtask(host, sub),
       add: (text) => this.addSubtaskTo(host, text),
     };
-    const attachments: AttachmentEditor = {
-      render: (el, att, all) => this.renderAttachment(el, att, all),
-      load: async () => (await current())?.attachments ?? [],
-      thumbnail: (att) => this.thumbnailOf(att),
-      open: (att, all) => this.openAttachment(att, all),
-      add: async (files) => this.attachFiles((await current()) ?? r, files),
-      addVault: async (files) => this.attachVaultFiles((await current()) ?? r, files),
-      remove: (att) => this.detachFile(att),
-    };
-    const linkEditor: LinkEditor = {
-      load: async () => (await current())?.links ?? [],
-      save: async (links) => {
-        const at = await current();
-        const ok =
-          at !== null &&
-          (await this.rewriteLine(host.path, (content) =>
-            content.split("\n")[at.line]?.replace(/\r$/, "") === at.raw ? setLinks(content, at.line, links) : null,
-          ));
-        if (!ok) new Notice(this.s.alert.failed, NOTICE_MS);
-        await this.tick();
-        return ok;
-      },
-    };
+    const entry = async () => (await current()) ?? r;
+    const attachments = this.attachmentEditor(host.path, entry);
+    const linkEditor = this.linkEditor(host.path, entry);
     const start = { title: c.editTitle, submit: c.save, text: r.text, date: r.date, time: r.time, due: r.due, rule: r.rule, notes: r.notes, links: r.links, linkEditor, renderLink: this.renderLink, subtasks, attachments };
     new ReminderModal(
       this.app,
@@ -636,15 +651,10 @@ export default class Secretary extends Plugin {
     await this.tick();
   }
 
-  /** Deletes an inbox item's line from the note, from the panel's menu; Undo in the notice puts it back. */
-  async deleteInboxItem(text: string): Promise<void> {
-    let removed: InboxItem | null = null;
-    const ok = await this.editInboxLine(text, (content, item) => {
-      removed = item;
-      return removeItem(content, item);
-    });
-    const item = removed as InboxItem | null;
-    if (ok && item) this.offerRestore(this.inboxPath(), item.line, item.raw);
+  /** Deletes an inbox item, with the lines under it, from the panel's menu; Undo puts them back. */
+  async deleteInboxItem(item: InboxItem): Promise<void> {
+    const out = await this.takeInboxItem(item);
+    if (out) this.offerRestore(this.inboxPath(), out.line, out.removed);
     else new Notice(this.s.capture.inboxChanged, NOTICE_MS);
     await this.tick();
   }
@@ -696,20 +706,35 @@ export default class Secretary extends Plugin {
   }
 
   /**
-   * Turns an inbox item into a reminder: the reminder modal opens with its text, and once the
-   * reminder is added, the item leaves the inbox.
+   * Turns an inbox item into a reminder: the reminder modal opens with its text, details, links and
+   * files, and once the reminder is added, the item leaves the inbox.
    */
-  remindFromInbox(text: string): void {
+  remindFromInbox(item: InboxItem): void {
     const c = this.s.capture;
-    const start = { title: c.fromInboxTitle, text: withoutStamp(text), date: ymd(new Date()), time: "", taskAllowed: true, renderLink: this.renderLink };
+    const entry = () => this.currentInboxItem(item);
+    const start = {
+      title: c.fromInboxTitle,
+      text: withoutStamp(item.text),
+      date: ymd(new Date()),
+      time: "",
+      taskAllowed: true,
+      notes: item.notes,
+      links: item.links,
+      renderLink: this.renderLink,
+      attachments: this.attachmentEditor(this.inboxPath(), entry),
+    };
     new ReminderModal(
       this.app,
       c,
       async (date, time, body, due, extras) => {
-        const line = withExtras(time ? formatReminder(date, time, body, due, extras.rule) : formatTask(body, due), extras.notes, extras.links ?? []);
+        // The item as the note has it now: files may have been added or taken off in the dialog.
+        const content = (await this.readNote(this.inboxPath())) ?? "";
+        const now = findItem(content, item);
+        const more = [...(now ? otherLines(content, now) : []), ...(now ?? item).attachments.map((a) => attachmentLine(this.relinked(a, this.inboxPath(), this.remindersPath())))];
+        const line = withExtras(time ? formatReminder(date, time, body, due, extras.rule) : formatTask(body, due), extras.notes, extras.links ?? [], more);
         const ok = await this.appendLine(this.remindersPath(), this.s.remindersHeader, line);
         if (!ok) return false;
-        const removed = await this.removeInboxItem(text);
+        const removed = await this.takeInboxItem(item);
         new Notice(removed ? (time ? c.movedToReminder(date, time, body) : c.taskAdded(due, body)) : c.inboxKept);
         await this.tick();
         return true;
@@ -718,53 +743,69 @@ export default class Secretary extends Plugin {
     ).open();
   }
 
-  /** Changes an inbox item's text from the panel; the date and time it was added stay. */
-  editInboxItem(text: string): void {
+  /** An attachment's link as `to` writes it: a link relative to its note would break when moved. */
+  private relinked(att: Attachment, from: string, to: string): string {
+    const file = this.attachmentFile(att, from);
+    return file ? this.app.fileManager.generateMarkdownLink(file, to) : att.link;
+  }
+
+  /** The item as the note has it now, or as it was read if its line is gone. */
+  private async currentInboxItem(item: InboxItem): Promise<InboxItem> {
+    return findItem((await this.readNote(this.inboxPath())) ?? "", item) ?? item;
+  }
+
+  /**
+   * Changes an inbox item from the panel; the date and time it was added stay. Links and files are
+   * written as they change, the text and the details on Save.
+   */
+  editInboxItem(item: InboxItem): void {
     const c = this.s.capture;
-    const options = { title: c.editInboxTitle, placeholder: c.placeholder, submit: c.save, value: withoutStamp(text) };
-    new LineModal(this.app, options, async (next) => {
-      if (!(await this.editInboxLine(text, (content, item) => editItem(content, item, next)))) {
-        new Notice(c.inboxChanged, NOTICE_MS);
-        return false;
-      }
+    const entry = () => this.currentInboxItem(item);
+    const start = {
+      title: c.editInboxTitle,
+      submit: c.save,
+      text: withoutStamp(item.text),
+      notes: item.notes,
+      links: item.links,
+      linkEditor: this.linkEditor(this.inboxPath(), entry),
+      renderLink: this.renderLink,
+      attachments: this.attachmentEditor(this.inboxPath(), entry),
+    };
+    new InboxModal(this.app, c, start, async (text, extras) => {
+      const ok = await this.editInboxLine(item, (content, at) => {
+        const noted = setNotes(content, at.line, extras.notes);
+        return noted === null ? null : editItem(noted, at, text);
+      });
+      if (!ok) new Notice(c.inboxChanged, NOTICE_MS);
       await this.tick();
-      return true;
+      return ok;
     }).open();
   }
 
   /** Checks an inbox item off from the panel, once it has been dealt with. */
-  async completeInboxItem(text: string): Promise<void> {
-    let raw = "";
-    const ok = await this.editInboxLine(text, (content, item) => {
-      raw = item.raw;
-      return checkItem(content, item);
-    });
-    if (ok) await this.recordDone(checked("inbox", raw));
+  async completeInboxItem(item: InboxItem): Promise<void> {
+    const ok = await this.editInboxLine(item, checkItem);
+    if (ok) await this.recordDone(checked("inbox", item.raw));
     else new Notice(this.s.capture.inboxChanged, NOTICE_MS);
     await this.tick();
   }
 
-  /** Removes the first unchecked inbox line with this text; false if it is no longer there as read. */
-  private removeInboxItem(text: string): Promise<boolean> {
-    return this.editInboxLine(text, removeItem);
+  /** Takes an item and the lines under it out of the inbox; null if it is no longer there as read. */
+  private async takeInboxItem(item: InboxItem): Promise<{ line: number; removed: string[] } | null> {
+    let out: { line: number; removed: string[] } | null = null;
+    const ok = await this.editInboxLine(item, (content, at) => {
+      const gone = removeItem(content, at);
+      out = gone && { line: at.line, removed: gone.removed };
+      return gone?.content ?? null;
+    });
+    return ok ? out : null;
   }
 
-  private async editInboxLine(text: string, edit: (content: string, item: InboxItem) => string | null): Promise<boolean> {
-    const file = this.app.vault.getAbstractFileByPath(this.inboxPath());
-    if (!(file instanceof TFile)) return false;
-    let removed = false;
-    try {
-      await this.app.vault.process(file, (content) => {
-        const item = inboxItems(content).find((i) => i.text === text);
-        const next = item ? edit(content, item) : null;
-        if (next === null) return content;
-        removed = true;
-        return next;
-      });
-    } catch (e) {
-      console.error("[secretary] could not update an inbox line", e);
-    }
-    return removed;
+  private editInboxLine(item: InboxItem, edit: (content: string, item: InboxItem) => string | null): Promise<boolean> {
+    return this.rewriteLine(this.inboxPath(), (content) => {
+      const at = findItem(content, item);
+      return at && edit(content, at);
+    });
   }
 
   /**
@@ -813,7 +854,7 @@ export default class Secretary extends Plugin {
     return removed.length > 0;
   }
 
-  /** The folder files attached to reminders are copied to: the setting, or one by the reminders note. */
+  /** The folder files attached to reminders and inbox items are copied to: the setting, or one by the reminders note. */
   attachmentsFolder(): string {
     return normalizePath(this.settings.attachmentsFolder || this.defaultAttachmentsFolder());
   }
@@ -824,44 +865,44 @@ export default class Secretary extends Plugin {
   }
 
   /**
-   * Attaches files to a reminder, each on a line under it. A file already in the vault is linked
+   * Attaches files to a reminder or inbox item, each on a line under it. A file already in the vault is linked
    * where it is; any other (dropped, picked or pasted) is copied into the attachments folder first
    * and becomes the plugin's own, to trash once nothing links to it.
    */
-  async attachFiles(r: Reminder, files: File[]): Promise<boolean> {
+  async attachFiles(path: string, entry: EntryLine, files: File[]): Promise<boolean> {
     let ok = true;
     for (const f of files) {
-      let file: TFile | null = null;
-      try {
-        file = this.inVault(f) ?? (await this.copyIn(f));
-      } catch (e) {
-        console.error("[secretary] could not copy an attachment", e);
-      }
-      if (file) ok = (await this.attachVaultFiles(r, [file])) && ok;
-      else {
-        new Notice(this.s.capture.attachFailed(f.name), NOTICE_MS);
-        ok = false;
-      }
+      const file = await this.storeFile(f);
+      ok = file !== null && (await this.attachVaultFiles(path, entry, [file])) && ok;
     }
     return ok;
   }
 
-  /** Links files already in the vault under a reminder. */
-  async attachVaultFiles(r: Reminder, files: TFile[]): Promise<boolean> {
-    const path = this.remindersPath();
+  /** The vault file for a file from the computer, copied in if it is not there; null (with a notice) on failure. */
+  private async storeFile(f: File): Promise<TFile | null> {
+    try {
+      return this.inVault(f) ?? (await this.copyIn(f));
+    } catch (e) {
+      console.error("[secretary] could not copy an attachment", e);
+      new Notice(this.s.capture.attachFailed(f.name), NOTICE_MS);
+      return null;
+    }
+  }
+
+  /** Links files already in the vault under a reminder or inbox item. */
+  async attachVaultFiles(path: string, entry: EntryLine, files: TFile[]): Promise<boolean> {
     let ok = true;
     for (const file of files) {
       const line = attachmentLine(this.app.fileManager.generateMarkdownLink(file, path));
-      if (!(await this.rewriteLine(path, (content) => addUnder(content, r.line, r.raw, line)))) ok = false;
+      if (!(await this.rewriteLine(path, (content) => addUnder(content, entry.line, entry.raw, line)))) ok = false;
     }
-    if (!ok) new Notice(this.s.alert.failed, NOTICE_MS);
+    if (!ok) new Notice(this.changedText(path), NOTICE_MS);
     await this.tick();
     return ok;
   }
 
   /** Takes an attachment's line off; Undo puts it back. A copied file goes to the trash later. */
-  async detachFile(att: Attachment): Promise<boolean> {
-    const path = this.remindersPath();
+  async detachFile(path: string, att: Attachment): Promise<boolean> {
     let removed: string[] = [];
     await this.rewriteLine(path, (content) => {
       const out = removeBlock(content, att.line, att.raw);
@@ -869,59 +910,59 @@ export default class Secretary extends Plugin {
       return out?.content ?? null;
     });
     if (removed.length > 0) this.offerRestore(path, att.line, removed);
-    else new Notice(this.s.alert.failed, NOTICE_MS);
+    else new Notice(this.changedText(path), NOTICE_MS);
     await this.tick();
     return removed.length > 0;
   }
 
   /**
    * An attachment as a link with its file name. A picture opens in the image viewer over the dialog,
-   * along with the other pictures in `all`; any other file opens in a new tab.
+   * along with the other pictures in `all`; any other file opens in a new tab. `path` is its note.
    */
-  renderAttachment(el: HTMLElement, att: Attachment, all: Attachment[]): void {
-    const file = this.attachmentFile(att);
+  renderAttachment(el: HTMLElement, att: Attachment, all: Attachment[], path: string): void {
+    const file = this.attachmentFile(att, path);
     const a = el.createEl("a", { cls: "secretary-link", text: file?.name ?? att.target, href: "#" });
     setTooltip(a, file?.path ?? att.target);
     a.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
-      this.openAttachment(att, all);
+      this.openAttachment(att, all, path);
     });
   }
 
-  /** Writes a reminder's link, opening with a click, for the dialog's list of links. */
+  /** Writes an entry's link, opening with a click, for the dialog's list of links. */
   private readonly renderLink = (el: HTMLElement, link: string): void => this.links.render(el, link);
 
   /** Shows a picture in the image viewer, or opens any other file in a new tab. */
-  openAttachment(att: Attachment, all: Attachment[]): void {
+  openAttachment(att: Attachment, all: Attachment[], path: string): void {
     const images: ViewerImage[] = [];
     let index = -1;
     for (const a of all.includes(att) ? all : [att]) {
-      const file = this.attachmentFile(a);
+      const file = this.attachmentFile(a, path);
       if (!file || !isImage(file.path)) continue;
       if (a === att) index = images.length;
-      images.push({ name: file.name, src: this.app.vault.getResourcePath(file), open: () => this.openInTab(a) });
+      images.push({ name: file.name, src: this.app.vault.getResourcePath(file), open: () => this.openInTab(a, path) });
     }
-    if (index < 0) this.openInTab(att);
+    if (index < 0) this.openInTab(att, path);
     else new ImageViewer(this.app, this.s.viewer, images, index).open();
   }
 
   /**
-   * Opens an attached file in a new tab, from the reminders note, so a link written relative to the
-   * note still finds it.
+   * Opens an attached file in a new tab, from the note that links it, so a link written relative to
+   * the note still finds it.
    */
-  private openInTab(att: Attachment): void {
-    void this.app.workspace.openLinkText(att.target, this.remindersPath(), true);
+  private openInTab(att: Attachment, path: string): void {
+    void this.app.workspace.openLinkText(att.target, path, true);
   }
 
   /** The vault file an attachment links to, if it is there. */
-  attachmentFile(att: Attachment): TFile | null {
-    return this.app.metadataCache.getFirstLinkpathDest(att.target, this.remindersPath());
+  private attachmentFile(att: Attachment, path: string): TFile | null {
+    return this.app.metadataCache.getFirstLinkpathDest(att.target, path);
   }
 
   /** A picture's address for a thumbnail; null for other files. */
-  thumbnailOf(att: Attachment): string | null {
-    const file = this.attachmentFile(att);
+  private thumbnailOf(att: Attachment, path: string): string | null {
+    const file = this.attachmentFile(att, path);
     return file && isImage(file.path) ? this.app.vault.getResourcePath(file) : null;
   }
 
@@ -1200,7 +1241,7 @@ export default class Secretary extends Plugin {
       this.alert = new ReminderAlert(this.app, this.s, today, pending, {
         renderText: (el, text) => this.links.render(el, text),
         repeatLabel: (r) => repeatLabel(this, r),
-        renderAttachment: (el, att, all) => this.renderAttachment(el, att, all),
+        renderAttachment: (el, att, all) => this.renderAttachment(el, att, all, this.remindersPath()),
         done: (r) => this.markReminderDone(r),
         snooze: (r, minutes) => {
           const at = later(new Date(), minutes);
@@ -1357,8 +1398,18 @@ export default class Secretary extends Plugin {
 
   openCaptureModal(): void {
     const c = this.s.capture;
-    new LineModal(this.app, { title: c.title, hint: c.hint, placeholder: c.placeholder, submit: c.submit }, async (text) => {
-      const ok = await this.appendLine(this.inboxPath(), this.s.inboxHeader, formatEntry(new Date(), text));
+    const files = new PendingAttachments({
+      store: (f) => this.storeFile(f),
+      resourcePath: (f) => this.app.vault.getResourcePath(f),
+      view: (images, index) => new ImageViewer(this.app, this.s.viewer, images, index).open(),
+    });
+    const start = { title: c.title, hint: c.hint, submit: c.submit, renderLink: this.renderLink, attachments: files, closed: () => files.dispose() };
+    new InboxModal(this.app, c, start, async (text, extras) => {
+      const stored = await files.store();
+      if (stored === null) return false;
+      const path = this.inboxPath();
+      const more = stored.map((f) => attachmentLine(this.app.fileManager.generateMarkdownLink(f, path)));
+      const ok = await this.appendLine(path, this.s.inboxHeader, withExtras(formatEntry(new Date(), text), extras.notes, extras.links ?? [], more));
       if (ok) new Notice(c.added(text));
       return ok;
     }).open();
@@ -1376,6 +1427,12 @@ export default class Secretary extends Plugin {
       return ok;
     }, start).open();
   }
+}
+
+/** A line of a note that lines are kept under, as it was read. */
+interface EntryLine {
+  line: number;
+  raw: string;
 }
 
 /** A due task or reminder, by its note and line text, so it stays open when lines above it move. */

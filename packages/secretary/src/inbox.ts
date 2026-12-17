@@ -4,7 +4,14 @@
 //   # Inbox
 //
 //   - [ ] 2026-11-19 10:32 Return the library books by Friday
+//       The card is in the drawer.                        <- details, links and files, indented under
+//       - 🔗 <https://example.com/library>                   it and written as a reminder's are
+//       - 📎 [[receipt.png]]
 
+import { attachmentsOf, type Attachment } from "./attachments.ts";
+import { linkLineIndices, linksOf } from "./link-lines.ts";
+import { noteRange, notesOf } from "./notes.ts";
+import { lastLineUnder, removeBlock } from "./tasks.ts";
 import { hm, ymd } from "./time.ts";
 
 const OPEN = /^\s*[-*+]\s+\[ \]\s*(.*)$/;
@@ -15,31 +22,50 @@ export interface InboxItem {
   /** The line as read, without a trailing "\r". Used to make sure it has not changed before removing it. */
   raw: string;
   text: string;
+  /** The details written under it, one line each; "" when there are none. */
+  notes: string;
+  /** The links kept with it, as written. */
+  links: string[];
+  attachments: Attachment[];
 }
 
 /** Each unchecked item, in order. */
 export function inboxItems(content: string): InboxItem[] {
   const items: InboxItem[] = [];
-  content.split("\n").forEach((rawLine, line) => {
-    const raw = rawLine.replace(/\r$/, "");
+  const lines = content.split("\n").map((l) => l.replace(/\r$/, ""));
+  lines.forEach((raw, line) => {
     const m = raw.match(OPEN);
-    if (m) items.push({ line, raw, text: m[1].trim() });
+    if (m) items.push({ line, raw, text: m[1].trim(), notes: notesOf(lines, line), links: linksOf(lines, line), attachments: attachmentsOf(lines, line) });
   });
   return items;
 }
 
-/** Text of each unchecked item, in order. */
-export function openItems(content: string): string[] {
-  return inboxItems(content).map((item) => item.text);
+/** The item as the note has it now: at its line, or else the first that reads the same. Null when gone. */
+export function findItem(content: string, item: InboxItem): InboxItem | null {
+  const items = inboxItems(content);
+  return items.find((i) => i.line === item.line && i.raw === item.raw) ?? items.find((i) => i.raw === item.raw) ?? null;
 }
 
-/** Removes the item's line once it has gone elsewhere; null when that line changed meanwhile. */
-export function removeItem(content: string, item: InboxItem): string | null {
-  const lines = content.split("\n");
-  const current = lines[item.line];
-  if (current === undefined || current.replace(/\r$/, "") !== item.raw) return null;
-  lines.splice(item.line, 1);
-  return lines.join("\n");
+/**
+ * Removes the item, with the lines under it, once it has gone elsewhere. Also returns the lines
+ * taken out, so they can be put back; null when its line changed meanwhile.
+ */
+export function removeItem(content: string, item: InboxItem): { content: string; removed: string[] } | null {
+  return removeBlock(content, item.line, item.raw);
+}
+
+/**
+ * The lines under the item other than its details, links and files (tasks added by hand, for one),
+ * for moving them with it. Their common indent is taken off.
+ */
+export function otherLines(content: string, item: InboxItem): string[] {
+  const lines = content.split("\n").map((l) => l.replace(/\r$/, ""));
+  const { to } = noteRange(lines, item.line);
+  const known = new Set([...linkLineIndices(lines, item.line), ...item.attachments.map((a) => a.line)]);
+  const rest: string[] = [];
+  for (let i = to; i <= lastLineUnder(lines, item.line); i++) if (!known.has(i) && lines[i].trim() !== "") rest.push(lines[i]);
+  const indent = Math.min(...rest.map((l) => l.length - l.trimStart().length));
+  return rest.map((l) => l.slice(indent));
 }
 
 /** Checks the item off: it is dealt with, and stays in the note as a record. Null when its line changed. */

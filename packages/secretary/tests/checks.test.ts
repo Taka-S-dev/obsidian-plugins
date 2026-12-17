@@ -2,13 +2,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { currentSlot, evaluate, loadAnnounced, parseSlots, pickNew } from "../src/checks.ts";
 import { STRINGS } from "../src/i18n.ts";
+import { inboxItems } from "../src/inbox.ts";
 import { parseReminders, type Reminder } from "../src/reminders.ts";
 
 const s = STRINGS.en;
 const at = (h: number, m: number) => new Date(2026, 10, 19, h, m);
 const snap = (inbox: string[] | null, reminders: Reminder[] | null = null, now = at(12, 0)) => ({
   now,
-  inbox,
+  inbox: inbox && inboxItems(inbox.map((text) => `- [ ] ${text}`).join("\n")),
   reminders,
   bulletins: [],
   rejected: [],

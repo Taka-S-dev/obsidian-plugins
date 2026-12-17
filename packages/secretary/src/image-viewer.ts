@@ -7,8 +7,8 @@ export interface ViewerImage {
   name: string;
   /** The address the picture is loaded from. */
   src: string;
-  /** Opens the file in a tab, as a click on a file did before. */
-  open(): void;
+  /** Opens the file in a tab; left out for a picture that is not in the vault yet. */
+  open?(): void;
 }
 
 /** How much one press of a zoom button or key scales the picture. */
@@ -19,7 +19,7 @@ const CLICK_SLOP_PX = 4;
 /**
  * An attached picture, over the dialog it was clicked in, so the dialog stays as it was. The wheel
  * zooms around the pointer, a drag moves the picture, a double click switches between the whole
- * picture and its own size, and arrows go through the other pictures of the same reminder. Esc,
+ * picture and its own size, and arrows go through the other pictures of the same entry. Esc,
  * the × or a click beside the picture closes only the viewer.
  */
 export class ImageViewer extends Modal {
@@ -71,11 +71,13 @@ export class ImageViewer extends Modal {
     button(zoom, "zoom-in", s.zoomIn, () => this.zoomBy(STEP));
     button(zoom, "maximize", s.fit, () => this.fit());
     bar.createDiv({ cls: "secretary-viewer-hint", text: s.hint });
-    button(bar, "external-link", s.openInTab, () => {
-      const image = this.images[this.index];
-      this.close();
-      image?.open();
-    });
+    if (this.images.every((i) => i.open)) {
+      button(bar, "external-link", s.openInTab, () => {
+        const image = this.images[this.index];
+        this.close();
+        image?.open?.();
+      });
+    }
     if (this.images.length < 2) nav.hide();
 
     // null modifiers: the key counts with Shift too, as "+" needs it on many keyboards.

@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appendEntry, checkItem, editItem, folderOf, formatEntry, inboxItems, openItems, removeItem, shortDate, splitStamp, withoutStamp } from "../src/inbox.ts";
+import { appendEntry, checkItem, editItem, folderOf, formatEntry, findItem, inboxItems, otherLines, removeItem, shortDate, splitStamp, withoutStamp } from "../src/inbox.ts";
+
+const openItems = (note: string) => inboxItems(note).map((i) => i.text);
 
 test("only unchecked items count", () => {
   const note = ["# 受信箱", "", "- [ ] 2026-11-19 10:32 図書館の本", "- [x] done", "* [ ] star bullet", "  - [ ] indented", "- [-] cancelled", "- plain"].join("\r\n");
@@ -29,7 +31,7 @@ test("an item moved elsewhere leaves the note, unless its line changed", () => {
   const note = ["# 受信箱", "", "- [ ] 2026-11-19 10:32 図書館の本", "- [ ] 歯医者に電話"].join("\r\n");
   const [first, second] = inboxItems(note);
   assert.equal(second.text, "歯医者に電話");
-  assert.equal(removeItem(note, first), ["# 受信箱", "", "- [ ] 歯医者に電話"].join("\r\n"));
+  assert.equal(removeItem(note, first)?.content, ["# 受信箱", "", "- [ ] 歯医者に電話"].join("\r\n"));
   assert.equal(removeItem(note.replace("図書館の本", "図書館の本を返す"), first), null);
 });
 
@@ -61,4 +63,49 @@ test("the panel shows when an item was added in short, apart from its text", () 
   assert.equal(splitStamp("no stamp here", "2026-11-25"), null);
   assert.equal(shortDate("2026-01-02", "2026-11-25"), "1/2");
   assert.equal(shortDate("2027-01-02", "2026-11-25"), "2027/1/2");
+});
+
+const full = [
+  "# 受信箱",
+  "",
+  "- [ ] 2026-11-19 10:32 図書館の本",
+  "    金曜まで",
+  "    \\- カードは引き出し",
+  "    - 🔗 <https://example.com/library>",
+  "    - [ ] 電話で確かめる",
+  "        - 開館は 9 時",
+  "    - 📎 [[receipt.png]]",
+  "- [ ] 歯医者に電話",
+];
+
+test("an item has the details, links and files under it", () => {
+  for (const eol of ["\n", "\r\n"]) {
+    const [item, , next] = inboxItems(full.join(eol));
+    assert.equal(item.notes, "金曜まで\n- カードは引き出し");
+    assert.deepEqual(item.links, ["<https://example.com/library>"]);
+    assert.deepEqual(item.attachments.map((a) => a.target), ["receipt.png"]);
+    assert.deepEqual([next.text, next.notes, next.links, next.attachments], ["歯医者に電話", "", [], []]);
+  }
+});
+
+test("the lines under an item leave with it", () => {
+  const [item] = inboxItems(full.join("\r\n"));
+  const out = removeItem(full.join("\r\n"), item);
+  assert.equal(out?.content, ["# 受信箱", "", "- [ ] 歯医者に電話"].join("\r\n"));
+  assert.deepEqual(out?.removed, full.slice(2, 9));
+});
+
+test("lines under an item that are not its details, links or files are kept for the move", () => {
+  const note = full.join("\r\n");
+  const [item, , next] = inboxItems(note);
+  assert.deepEqual(otherLines(note, item), ["- [ ] 電話で確かめる", "    - 開館は 9 時"]);
+  assert.deepEqual(otherLines(note, next), []);
+});
+
+test("an item is found at its line, or where it has moved to", () => {
+  const note = ["- [ ] same", "- [ ] same", "- [ ] other"].join("\n");
+  const [, second, third] = inboxItems(note);
+  assert.equal(findItem(note, second)?.line, 1);
+  assert.equal(findItem(`# 受信箱\n${note}`, third)?.line, 3);
+  assert.equal(findItem("- [x] other", third), null);
 });
