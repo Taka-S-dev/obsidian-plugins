@@ -24,7 +24,7 @@ Terminals use Obsidian's native tab bar.
 
 - Use **New terminal** or a profile entry in the tab context menu, or the **New terminal** command, to open a sibling tab in the same window.
 - Tabs show the running program's title. Use **Rename** or **Restart** in the context menu.
-- With two or more terminals in one place, right-clicking a terminal's tab lists them, numbered: pick one to switch to it, or its x to close it. This helps most in a sidebar, where tabs show only an icon and have no x.
+- With two or more terminals in one place, right-clicking a terminal's tab lists them, numbered: pick one to switch to it, or its x to close it. This helps most in a sidebar, where tabs show only an icon and have no x. Turning on **Show the terminal switcher in the sidebar** also puts the terminal's name ("PowerShell 2/3"), that list and a **+** in a row above a terminal there.
 - Use Obsidian's standard controls to reorder, close, or move tabs. Closing a tab stops only its program.
 - In a terminal popout, **+** adds the default terminal. In the main window or a tab group containing notes or other views, it opens Obsidian's regular new tab.
 - Press Enter in an exited terminal to restart its program.
@@ -37,6 +37,7 @@ Terminals use Obsidian's native tab bar.
 | New terminal | Add a tab with the default profile. |
 | Open terminal: *profile* | Show the tab running that profile, or open one. There is one per profile. |
 | Next / Previous terminal tab, Close terminal tab | Move between tabs or close the current one. |
+| Show or hide the terminal switcher in the sidebar | Turn the row above a terminal in a sidebar on or off, as the setting does. |
 | Insert the current note's path into the terminal | Type the note's vault-relative path into the terminal, for example after `@` in Copilot CLI. A path with spaces or shell punctuation goes in double quotes; a path containing `$`, `` ` ``, `%`, a quotation mark (including typographic ones, which PowerShell reads as quotes) or a control character is not inserted, since a shell would expand or end the quotes there when you press Enter. |
 | Find in terminal | Show a search bar over the current terminal, starting with the selected text if any. It searches upward from the latest output and highlights every match. Enter finds the previous (older) match, Shift+Enter the next, Esc closes it. |
 | Send selection to the terminal | Type the selected text, or the line the cursor is on, into the terminal without pressing Enter. Also in the editor's right-click menu when text is selected. |
@@ -116,6 +117,7 @@ Each profile gets its own "Open terminal" command, so a profile can have a hotke
 - **Profiles**: add, rename, change or remove.
 - **Default profile**: used by +, New terminal and Toggle terminal.
 - **Open terminals in**: where a new pane opens when there is none (right sidebar or a new tab). An existing pane stays where you put it.
+- **Show the terminal switcher in the sidebar**: off by default; see [Usage](#usage).
 - **Show the title bar**: on by default. Turn off to hide Obsidian's bar with back, forward, the title and the menu above a terminal in the main area, giving its height to the terminal. Right-clicking the tab shows the same menu.
 - **Font size** and **Font**: font names separated by commas. Use a Nerd Font, such as JetBrainsMono Nerd Font, to show the icons many terminal programs draw. Empty uses Obsidian's monospace font. Ctrl+wheel over a terminal also changes the size, as in VS Code.
 - **Shift+Enter inserts a line break**: on by default; see [Keys](#keys).

@@ -55,6 +55,8 @@ export class TerminalView extends ItemView {
   private readonly changes = new ChangeList();
   private changesButton: HTMLElement | null = null;
   private assistantsEl: HTMLElement | null = null;
+  /** In a sidebar, when turned on: which terminal this is, a menu of the others, and a +. */
+  private switcherEl: HTMLElement | null = null;
   /** When each note was last typed in, so the editor's own saves are not taken for a program's. */
   private readonly typedAt = new Map<string, number>();
   /** Set once the first tabs exist, from the saved state or, failing that, the default profile. */
@@ -104,6 +106,7 @@ export class TerminalView extends ItemView {
     this.contentEl.addClass("terminal-pane-view");
     this.applyTitleBar();
     const bar = (this.barEl = this.contentEl.createDiv({ cls: "terminal-pane-bar" }));
+    this.buildSwitcher(bar);
 
     const actions = bar.createDiv({ cls: "terminal-pane-actions" });
     this.assistantsEl = actions.createDiv({ cls: "terminal-pane-assistants" });
@@ -428,9 +431,46 @@ export class TerminalView extends ItemView {
     this.ctx.changesUpdated();
   }
 
+  // Switcher
+
+  /** The row's part that names this terminal and lists the others, as the tab's right-click does. */
+  private buildSwitcher(bar: HTMLElement): void {
+    const el = (this.switcherEl = bar.createDiv({ cls: "terminal-pane-switcher is-hidden" }));
+    const pick = el.createDiv({ cls: "clickable-icon terminal-pane-switcher-pick", attr: { role: "button", tabindex: "0" } });
+    pick.createSpan({ cls: "terminal-pane-switcher-name" });
+    setIcon(pick.createSpan({ cls: "terminal-pane-switcher-chevron" }), "chevron-down");
+    pick.setAttr("aria-label", this.ctx.s.tabs.switchTo);
+    setTooltip(pick, this.ctx.s.tabs.switchTo);
+    this.registerDomEvent(pick, "click", (event) => {
+      const menu = new Menu();
+      this.addTerminalList(menu, true);
+      menu.showAtMouseEvent(event);
+    });
+    this.registerDomEvent(pick, "keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        pick.click();
+      }
+    });
+    this.button(el, "plus", this.ctx.s.tabs.newTerminal, () => this.add(this.ctx.settings.defaultProfile));
+  }
+
+  private renderSwitcher(): void {
+    const el = this.switcherEl;
+    if (!el) return;
+    const { leftSplit, rightSplit } = this.app.workspace;
+    const root = this.leaf.getRoot();
+    el.toggleClass("is-hidden", !this.ctx.settings.sidebarSwitcher || (root !== leftSplit && root !== rightSplit));
+    const siblings = this.siblings();
+    const name = this.getDisplayText();
+    // Terminals of one profile share a name, so the place in the tabs tells them apart.
+    el.querySelector(".terminal-pane-switcher-name")?.setText(siblings.length > 1 ? `${name} ${siblings.indexOf(this.leaf) + 1}/${siblings.length}` : name);
+    this.updateBar();
+  }
+
   /** The row shows while it has something in it, and takes no room otherwise. */
   private updateBar(): void {
-    const shown = [this.assistantsEl, this.changesButton].some((el) => el && !el.hasClass("is-hidden"));
+    const shown = [this.switcherEl, this.assistantsEl, this.changesButton].some((el) => el && !el.hasClass("is-hidden"));
     this.barEl?.toggleClass("is-hidden", !shown);
   }
 
@@ -556,6 +596,7 @@ export class TerminalView extends ItemView {
       });
       this.observer.observe(this.body);
     }
+    this.renderSwitcher();
     this.reserveStatusBar();
     this.taskbarBadge.update(this.contentEl);
     this.current?.scheduleFit();
@@ -591,6 +632,7 @@ export class TerminalView extends ItemView {
 
   private renderTabs(): void {
     refreshHeader(this.leaf);
+    this.renderSwitcher();
     // Obsidian's own tab for this pane carries the mark too: the pane's tab row is out of sight
     // while another note's tab is open or the sidebar shows another view.
     const marked = this.sessions.some((s) => s.attention);
@@ -644,9 +686,9 @@ export class TerminalView extends ItemView {
    * The other terminals in this tab group, to switch to or close. In a sidebar the tabs are bare
    * icons, so two terminals there look the same and have no x of their own.
    */
-  private addTerminalList(menu: Menu): void {
+  private addTerminalList(menu: Menu, always = false): void {
     const siblings = this.siblings();
-    if (siblings.length < 2) return;
+    if (siblings.length < 2 && !always) return;
     siblings.forEach((leaf, i) => {
       menu.addItem((item) => {
         item.setSection("terminal-pane-list").setTitle(`${i + 1}. ${this.nameOf(leaf)}`).setIcon("square-terminal")

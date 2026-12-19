@@ -95,6 +95,10 @@ export default class TerminalPanePlugin extends Plugin implements SessionContext
     this.addCommand({ id: "previous-terminal", name: commands.previous, callback: () => this.withView((view) => view.cycle(-1)) });
     this.addCommand({ id: "close-terminal", name: commands.close, callback: () => this.closeTerminal() });
     this.addCommand({ id: "find", name: commands.find, callback: () => this.find() });
+    this.addCommand({
+      id: "toggle-sidebar-switcher", name: commands.toggleSwitcher,
+      callback: () => { this.settings.sidebarSwitcher = !this.settings.sidebarSwitcher; void this.saveSettings(); },
+    });
     this.addCommand({ id: "insert-note-path", name: commands.insertNotePath, callback: () => this.insertNotePath() });
     this.addCommand({ id: "send-selection", name: commands.sendSelection, editorCallback: (editor) => this.sendSelection(editor) });
     this.addCommand({ id: "attach-note", name: commands.attachNote, callback: () => this.attachNote() });

@@ -85,6 +85,9 @@ test("the title bar shows unless turned off", () => {
   assert.equal(defaults.showTitleBar, true);
   assert.equal(normalizeSettings({ showTitleBar: false }, defaults).showTitleBar, false);
   assert.equal(normalizeSettings({ showTitleBar: 1 }, defaults).showTitleBar, true);
+  assert.equal(defaults.sidebarSwitcher, false);
+  assert.equal(normalizeSettings({ sidebarSwitcher: true }, defaults).sidebarSwitcher, true);
+  assert.equal(normalizeSettings({ sidebarSwitcher: "yes" }, defaults).sidebarSwitcher, false);
 });
 
 test("the tab row shows with one terminal unless turned off", () => {

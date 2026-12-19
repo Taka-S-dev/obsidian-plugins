@@ -45,6 +45,45 @@
   50% { opacity: 0.25; }
 }
 
+/* In a sidebar, when turned on: which terminal this is, a menu of the others, and + for a new one. */
+.terminal-pane-switcher {
+  display: flex;
+  align-items: center;
+  gap: var(--size-2-1);
+  min-width: 0;
+}
+
+.terminal-pane-switcher.is-hidden {
+  display: none;
+}
+
+.terminal-pane-switcher-pick {
+  display: flex;
+  align-items: center;
+  gap: var(--size-2-1);
+  min-width: 0;
+  width: auto;
+  padding: 0 var(--size-4-1);
+  font-size: var(--font-ui-smaller);
+  color: var(--text-normal);
+}
+
+.terminal-pane-switcher-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.terminal-pane-switcher-chevron {
+  display: flex;
+  color: var(--text-muted);
+}
+
+.terminal-pane-switcher-chevron svg {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+}
+
 /* The x on each terminal listed in the tab's menu, shown when its row is pointed at or picked. */
 .terminal-pane-menu-close {
   margin-left: var(--size-4-2);

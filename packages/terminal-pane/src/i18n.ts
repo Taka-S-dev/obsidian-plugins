@@ -17,9 +17,11 @@ const en = {
     rejectEdit: "Reject the edit Claude Code or Copilot CLI proposes",
     attachToAssistant: "Attach to Claude Code / Copilot CLI",
     find: "Find in terminal",
+    toggleSwitcher: "Show or hide the terminal switcher in the sidebar",
   },
   tabs: {
     newTerminal: "New terminal",
+    switchTo: "Switch to another terminal",
     chooseProfile: "New terminal with profile",
     newWithProfile: (name: string) => `New terminal: ${name}`,
     restart: "Restart",
@@ -134,6 +136,9 @@ const en = {
     locationTab: "New tab",
     fontSize: "Font size",
     showTitleBar: "Show the title bar",
+    sidebarSwitcher: "Show the terminal switcher in the sidebar",
+    sidebarSwitcherDesc:
+      "A row above a terminal in a sidebar that names it (\"PowerShell 2/3\"), with a menu of the terminals there to switch to or close and a + to add one. Off by default: right-clicking the terminal's tab gives the same list without taking height.",
     showTitleBarDesc:
       "Obsidian's bar with back, forward, the title and the menu above a terminal opened in the main area. Turn off to give its height to the terminal; right-click the tab for the same menu.",
     fontFamily: "Font",
@@ -184,9 +189,11 @@ const ja: Strings = {
     rejectEdit: "Claude Code・Copilot CLI の変更案を拒否",
     attachToAssistant: "Claude Code・Copilot CLI に添付",
     find: "ターミナル内を検索",
+    toggleSwitcher: "サイドバーのターミナルの切り替えを表示・非表示",
   },
   tabs: {
     newTerminal: "新しいターミナル",
+    switchTo: "ほかのターミナルに切り替え",
     chooseProfile: "プロファイルを選んで新しいターミナル",
     newWithProfile: (name) => `新しいターミナル: ${name}`,
     restart: "再起動",
@@ -301,6 +308,9 @@ const ja: Strings = {
     locationTab: "新しいタブ",
     fontSize: "文字の大きさ",
     showTitleBar: "タイトルバーを表示",
+    sidebarSwitcher: "サイドバーにターミナルの切り替えを表示",
+    sidebarSwitcherDesc:
+      "サイドバーのターミナルの上に帯を出し、今のターミナルの名前（「PowerShell 2/3」）と、切り替えたり閉じたりできる一覧、新しく足す + を置きます。最初はオフです。ターミナルのタブを右クリックすれば、高さを取らずに同じ一覧が出ます。",
     showTitleBarDesc:
       "メインの場所に開いたターミナルの上に出る、Obsidian の帯（戻る・進む・タイトル・メニュー）。オフにすると、その高さの分ターミナルが広くなります。同じメニューはタブの右クリックで出ます。",
     fontFamily: "フォント",

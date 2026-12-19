@@ -41,7 +41,8 @@ export interface Settings {
   connectAssistants: boolean;
   /** Show Obsidian's title bar (back, forward, title, menu) above a terminal in the main area. */
   showTitleBar: boolean;
-  /** Hide the row of terminal tabs while only one terminal is open, as VS Code can. */
+  /** In a sidebar, a row above the terminal naming it, with a menu of the others and a +. Off by default. */
+  sidebarSwitcher: boolean;
 }
 
 export const FONT_SIZE = { min: 8, max: 32 };
@@ -65,6 +66,7 @@ export function defaultSettings(shell: string, cmdName: string): Settings {
     notifications: true,
     connectAssistants: true,
     showTitleBar: true,
+    sidebarSwitcher: false,
   };
 }
 
@@ -99,6 +101,7 @@ export function normalizeSettings(raw: unknown, defaults: Settings): Settings {
     notifications: typeof raw.notifications === "boolean" ? raw.notifications : defaults.notifications,
     connectAssistants: typeof raw.connectAssistants === "boolean" ? raw.connectAssistants : defaults.connectAssistants,
     showTitleBar: typeof raw.showTitleBar === "boolean" ? raw.showTitleBar : defaults.showTitleBar,
+    sidebarSwitcher: typeof raw.sidebarSwitcher === "boolean" ? raw.sidebarSwitcher : defaults.sidebarSwitcher,
   };
 }
 
