@@ -20,7 +20,7 @@ async function isTrusted(path: string, folders: readonly string[]): Promise<bool
       if (isLocalPath(real) && isInsideFolder(file, real)) return true;
     }
   } catch {
-    // Missing file or no access: ask as before.
+    // Missing file or no access: ask, as for any other file.
   }
   return false;
 }
