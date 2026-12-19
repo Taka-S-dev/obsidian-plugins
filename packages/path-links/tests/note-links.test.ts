@@ -94,6 +94,19 @@ test("findLinks: a note found by its name brings all its links, first", () => {
   assert.deepEqual(findLinks(notes, "archive").map((f) => f.link.target), ["\\\\srv\\x"]);
 });
 
+test("findLinks puts notes found by a link's name before those found only by a path", () => {
+  const ranked: LinkedNote[] = [
+    { path: "a.md", name: "a", aliases: [], links: [link("x", "C:\\reports\\x.pdf")] },
+    { path: "b.md", name: "b", aliases: [], links: [link("Y", "c:\\y", "Reports")] },
+    { path: "c.md", name: "c", aliases: [], links: [link("Monthly reports", "C:\\m"), link("z", "C:\\z")] },
+  ];
+  // c by the link's name, b by its heading, a only by the path.
+  assert.deepEqual(findLinks(ranked, "reports").map((f) => f.note.name), ["c", "b", "a"]);
+  // The note's name still comes first, and the words can be split across places.
+  assert.deepEqual(findLinks([...ranked, { path: "Reports.md", name: "Reports", aliases: [], links: [link("q", "C:\\q")] }], "reports").map((f) => f.note.name), ["Reports", "c", "b", "a"]);
+  assert.deepEqual(findLinks(ranked, "c monthly").map((f) => f.link.label), ["Monthly reports"]);
+});
+
 test("findLinks matches every word, in the link's text or target too", () => {
   assert.deepEqual(findLinks(notes, "share acc").map((f) => f.link.label), ["Expenses"]);
   assert.deepEqual(findLinks(notes, "TIME").map((f) => f.link.label), ["Timesheet"]);

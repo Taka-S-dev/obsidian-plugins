@@ -139,26 +139,50 @@ export function extractLinks(text: string): NoteLink[] {
 }
 
 /**
+ * How well a link matches the words typed, by the least telling place a word had to be found in:
+ * 0 the note's name or aliases, 1 the name shown for the link, 2 the heading or the words around
+ * it, 3 only its path or URL or the other cells of its table row. null when a word is missing.
+ */
+function matchRank(words: string[], names: string, link: NoteLink): number | null {
+  const tiers = [names, linkTitle(link), `${link.heading} ${link.parent} ${link.context}`, `${link.label} ${link.target} ${link.more}`]
+    .map((t) => t.toLowerCase());
+  let rank = 0;
+  for (const word of words) {
+    const tier = tiers.findIndex((t) => t.includes(word));
+    if (tier < 0) return null;
+    rank = Math.max(rank, tier);
+  }
+  return rank;
+}
+
+/**
  * The links for what is typed, grouped by note. Every word typed must appear in the note's name or
- * aliases, or in the link's text or target: a note found by its name brings all its links. Notes whose
- * name matches come first; within that, the order given (most recently changed first, say).
+ * aliases, or in the link's text or target: a note found by its name brings all its links.
+ * Notes come in the order of their best match (see matchRank), so a note found by a link's name
+ * comes before one found only by a path; within that, the order given (most recently changed
+ * first, say). A note's links keep their order in the note.
  */
 export function findLinks(notes: LinkedNote[], query: string): FoundLink[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const has = (text: string) => words.every((w) => text.toLowerCase().includes(w));
-  const byName: FoundLink[] = [];
-  const byLink: FoundLink[] = [];
+  const groups: { rank: number; found: FoundLink[] }[] = [];
   for (const note of notes) {
     const names = [note.name, ...note.aliases].join(" ");
-    if (has(names)) {
-      for (const link of note.links) byName.push({ note, link });
+    if (matchRank(words, names, { label: "", target: "", kind: "file", line: 0, heading: "", context: "", parent: "", more: "" }) === 0) {
+      groups.push({ rank: 0, found: note.links.map((link) => ({ note, link })) });
       continue;
     }
+    let best: number | null = null;
+    const found: FoundLink[] = [];
     for (const link of note.links) {
-      if (has(`${names} ${link.heading} ${link.parent} ${link.context} ${link.more} ${link.label} ${link.target}`)) byLink.push({ note, link });
+      const rank = matchRank(words, names, link);
+      if (rank === null) continue;
+      found.push({ note, link });
+      best = best === null ? rank : Math.min(best, rank);
     }
+    if (best !== null) groups.push({ rank: best, found });
   }
-  return [...byName, ...byLink];
+  // Array.prototype.sort is stable, so equal ranks keep the order given.
+  return groups.sort((a, b) => a.rank - b.rank).flatMap((g) => g.found);
 }
 
 /** What marks a link as the same one when it is opened again. */
