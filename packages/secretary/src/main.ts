@@ -580,7 +580,7 @@ export default class Secretary extends Plugin {
       async (date, time, text, due, extras) => {
         let ok = false;
         try {
-          ok = await this.updateReminder(r, (content) => rescheduleWithExtras(content, r, date, time, text, due, extras));
+          ok = await this.updateReminder((content) => rescheduleWithExtras(content, r, date, time, text, due, extras));
         } catch (e) {
           console.error("[secretary] could not change a reminder", e);
         }
@@ -613,7 +613,7 @@ export default class Secretary extends Plugin {
     if (r.rule.repeat !== "") {
       // The next one goes above it; Undo takes it away again and opens this one.
       let block: string[] = [];
-      const ok = await this.updateReminder(r, (content) => {
+      const ok = await this.updateReminder((content) => {
         const out = completeRepeating(content, r, new Date());
         block = out?.lines ?? [];
         return out?.content ?? null;
@@ -621,7 +621,7 @@ export default class Secretary extends Plugin {
       if (ok) await this.recordDone({ kind: "reminder", line: block.join("\n"), date: ymd(new Date()), before: r.raw });
       return ok;
     }
-    const ok = await this.updateReminder(r, (content) => markDone(content, r));
+    const ok = await this.updateReminder((content) => markDone(content, r));
     if (ok) await this.recordDone(checked("reminder", r.raw));
     return ok;
   }
@@ -646,7 +646,7 @@ export default class Secretary extends Plugin {
   async deleteReminder(r: Reminder): Promise<void> {
     let removed: string[] = [];
     try {
-      await this.updateReminder(r, (content) => {
+      await this.updateReminder((content) => {
         const out = removeReminder(content, r);
         removed = out?.removed ?? [];
         return out?.content ?? null;
@@ -1253,11 +1253,11 @@ export default class Secretary extends Plugin {
         done: (r) => this.markReminderDone(r),
         snooze: (r, minutes) => {
           const at = later(new Date(), minutes);
-          return this.updateReminder(r, (content) => rescheduleOnce(content, r, at.date, at.time, new Date()));
+          return this.updateReminder((content) => rescheduleOnce(content, r, at.date, at.time, new Date()));
         },
         tomorrow: (r) => {
           const at = tomorrowAt(new Date(), r.time);
-          return this.updateReminder(r, (content) => rescheduleOnce(content, r, at.date, at.time, new Date()));
+          return this.updateReminder((content) => rescheduleOnce(content, r, at.date, at.time, new Date()));
         },
         // The reminder modal opens over the alert, filled with the reminder and an hour from now.
         pick: (r) =>
@@ -1268,7 +1268,7 @@ export default class Secretary extends Plugin {
               this.s.capture,
               async (date, time, text, due, extras) => {
                 // Moves this time only: a repeating one goes on as it was (see rescheduleOnce).
-                const ok = await this.updateReminder(r, (content) => rescheduleWithExtras(content, r, date, time, text, due, extras, true));
+                const ok = await this.updateReminder((content) => rescheduleWithExtras(content, r, date, time, text, due, extras, true));
                 resolve(ok);
                 return true;
               },
@@ -1277,7 +1277,7 @@ export default class Secretary extends Plugin {
             ).open();
           }),
         pickAll: (count) => new Promise((resolve) => new MoveAllModal(this.app, this.s, count, resolve).open()),
-        moveTo: (r, date, time) => this.updateReminder(r, (content) => rescheduleOnce(content, r, date, time, new Date())),
+        moveTo: (r, date, time) => this.updateReminder((content) => rescheduleOnce(content, r, date, time, new Date())),
         // Closing the alert leaves what is left unchecked: it stays in the panel, marked overdue,
         // to be checked off there once it is done.
         closed: () => {
@@ -1291,7 +1291,7 @@ export default class Secretary extends Plugin {
   }
 
   /** Rewrites a reminder's line in the note. False when the line changed since it was read. */
-  private async updateReminder(r: Reminder, edit: (content: string) => string | null): Promise<boolean> {
+  private async updateReminder(edit: (content: string) => string | null): Promise<boolean> {
     const file = this.app.vault.getAbstractFileByPath(this.remindersPath());
     if (!(file instanceof TFile)) return false;
     let changed = false;
