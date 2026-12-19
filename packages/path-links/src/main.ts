@@ -170,6 +170,8 @@ export default class PathLinksPlugin extends Plugin {
       name: s.finderCommand,
       callback: () => void this.openFinder(),
     });
+    // obsidian://path-links-find opens the finder from outside Obsidian, such as a system-wide shortcut.
+    this.registerObsidianProtocolHandler("path-links-find", () => void this.openFinder());
 
     this.addCommand({
       id: "paste-path-links",
