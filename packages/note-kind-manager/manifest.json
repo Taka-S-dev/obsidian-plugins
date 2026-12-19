@@ -1,0 +1,9 @@
+{
+  "id": "note-kind-manager",
+  "name": "Note Kind Manager",
+  "version": "0.1.0",
+  "minAppVersion": "1.8.7",
+  "description": "Treats a template's front matter as the definition of a kind of note: fills in properties from a form with suggestions from notes of the same kind, adds a template's new properties to its notes, and shows each kind's state in an overview.",
+  "author": "Taka-S-dev",
+  "isDesktopOnly": false
+}

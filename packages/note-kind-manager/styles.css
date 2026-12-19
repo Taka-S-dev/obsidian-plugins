@@ -1,0 +1,375 @@
+.note-kind-manager-form .setting-item {
+  padding: var(--size-4-2) 0;
+}
+
+.note-kind-manager-form .setting-item-control {
+  flex: 1 1 60%;
+}
+
+.note-kind-manager-input {
+  width: 100%;
+}
+
+.note-kind-manager-computed {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+.note-kind-manager-form .modal-button-container {
+  align-items: center;
+}
+
+.note-kind-manager-hint {
+  margin-inline-end: auto;
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+}
+
+.note-kind-manager-kind .setting-item-info {
+  display: none;
+}
+
+.note-kind-manager-kind .setting-item-control {
+  flex-wrap: nowrap;
+}
+
+.note-kind-manager-kind input {
+  min-width: 0;
+  flex: 1;
+}
+
+.note-kind-manager-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--size-2-2);
+  width: 100%;
+  min-height: var(--input-height);
+  padding: var(--size-2-2) var(--size-4-2);
+  background: var(--background-modifier-form-field);
+  border: var(--input-border-width) solid var(--background-modifier-border);
+  border-radius: var(--input-radius);
+  cursor: text;
+}
+
+.note-kind-manager-chips:focus-within {
+  border-color: var(--background-modifier-border-focus);
+  box-shadow: 0 0 0 2px var(--background-modifier-border-focus);
+}
+
+.note-kind-manager-chip-list {
+  display: contents;
+}
+
+.note-kind-manager-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--size-2-1);
+  padding: 0 var(--size-2-1) 0 var(--size-4-2);
+  border-radius: var(--radius-s);
+  background: var(--tag-background, var(--background-modifier-hover));
+  color: var(--tag-color, var(--text-normal));
+  font-size: var(--font-ui-small);
+  line-height: 1.8;
+}
+
+.note-kind-manager-chip-remove {
+  display: inline-flex;
+  cursor: var(--cursor);
+  opacity: 0.6;
+  --icon-size: var(--icon-xs);
+}
+
+.note-kind-manager-chip-remove:hover {
+  opacity: 1;
+}
+
+input.note-kind-manager-chip-input {
+  flex: 1;
+  min-width: 6em;
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 0;
+  height: auto;
+}
+
+.note-kind-manager-notice-button {
+  margin-top: var(--size-4-2);
+}
+
+.note-kind-manager-sync table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-ui-small);
+}
+
+.note-kind-manager-sync th,
+.note-kind-manager-sync td {
+  text-align: start;
+  padding: var(--size-2-2) var(--size-4-2);
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.note-kind-manager-sync-extra {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+.note-kind-manager-overview {
+  padding: var(--size-4-4);
+}
+
+.note-kind-manager-kind-card {
+  margin-bottom: var(--size-4-6);
+  padding: var(--size-4-3) var(--size-4-4);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+}
+
+.note-kind-manager-kind-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--size-4-2);
+  margin-bottom: var(--size-4-2);
+}
+
+.note-kind-manager-kind-head h3 {
+  margin: 0;
+}
+
+.note-kind-manager-actions {
+  margin-inline-start: auto;
+  display: flex;
+  gap: var(--size-4-1);
+}
+
+button.note-kind-manager-small {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--size-2-2);
+  height: auto;
+  padding: var(--size-2-1) var(--size-4-2);
+  font-size: var(--font-ui-smaller);
+  --icon-size: var(--icon-xs);
+}
+
+.note-kind-manager-muted {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+.note-kind-manager-warning {
+  color: var(--text-warning);
+}
+
+table.note-kind-manager-stats {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-ui-small);
+}
+
+.note-kind-manager-stats th,
+.note-kind-manager-stats td {
+  text-align: start;
+  padding: var(--size-2-2) var(--size-4-2);
+  border-bottom: 1px solid var(--background-modifier-border);
+  vertical-align: middle;
+}
+
+.note-kind-manager-fill {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+}
+
+.note-kind-manager-bar {
+  width: 120px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--background-modifier-border);
+  overflow: hidden;
+}
+
+.note-kind-manager-bar-fill {
+  height: 100%;
+  background: var(--interactive-accent);
+}
+
+.note-kind-manager-ops {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--size-4-1);
+  justify-content: flex-end;
+}
+
+.note-kind-manager-stats td:last-child {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.note-kind-manager-extra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--size-4-1);
+  margin-top: var(--size-4-3);
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+/* The bases and the note list, under a line apart from the property table and the rows under it. */
+.note-kind-manager-notes-section {
+  margin-top: var(--size-4-4);
+  padding-top: var(--size-4-1);
+  border-top: 1px solid var(--background-modifier-border);
+}
+
+.note-kind-manager-notes {
+  margin-top: var(--size-4-2);
+}
+
+.note-kind-manager-notes summary {
+  cursor: var(--cursor);
+  font-weight: var(--font-semibold);
+  padding: var(--size-2-2) 0;
+}
+
+.note-kind-manager-search {
+  width: 100%;
+  margin: var(--size-2-2) 0 var(--size-4-2);
+}
+
+.note-kind-manager-note-table tr.is-hidden {
+  display: none;
+}
+
+.note-kind-manager-unfilled {
+  display: inline-block;
+  min-width: 1.6em;
+  padding: 0 var(--size-2-2);
+  border-radius: var(--radius-s);
+  background: rgba(var(--color-orange-rgb), 0.15);
+  color: var(--text-warning);
+  text-align: center;
+}
+
+.note-kind-manager-overview {
+  container-type: inline-size;
+}
+
+.note-kind-manager-layout {
+  display: grid;
+  grid-template-columns: minmax(160px, 220px) 1fr;
+  gap: var(--size-4-4);
+  align-items: start;
+}
+
+.note-kind-manager-nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-2-1);
+  position: sticky;
+  top: 0;
+}
+
+.note-kind-manager-nav-item {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+  padding: var(--size-4-1) var(--size-4-2);
+  border-radius: var(--radius-s);
+  cursor: var(--cursor);
+}
+
+.note-kind-manager-nav-item:hover {
+  background: var(--background-modifier-hover);
+}
+
+.note-kind-manager-nav-item.is-active {
+  background: var(--background-modifier-active-hover);
+  font-weight: var(--font-semibold);
+}
+
+.note-kind-manager-nav-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note-kind-manager-detail {
+  min-width: 0;
+}
+
+.note-kind-manager-detail .note-kind-manager-kind-card {
+  margin-bottom: 0;
+}
+
+/* Narrow (a split pane or a sidebar): the kinds go above, as a row that scrolls. Below 700px the
+   column beside them leaves the stats table too little room and it overflows. */
+@container (max-width: 700px) {
+  .note-kind-manager-layout {
+    grid-template-columns: 1fr;
+  }
+  .note-kind-manager-nav {
+    flex-direction: row;
+    overflow-x: auto;
+    position: static;
+  }
+  .note-kind-manager-nav-item {
+    flex: none;
+  }
+}
+
+.note-kind-manager-unregistered {
+  margin-top: var(--size-4-3);
+  padding-top: var(--size-4-2);
+  border-top: 1px solid var(--background-modifier-border);
+}
+
+.note-kind-manager-nav-heading {
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+  padding: 0 var(--size-4-2) var(--size-2-2);
+}
+
+.note-kind-manager-nav-unregistered .note-kind-manager-nav-name {
+  color: var(--text-muted);
+}
+
+@container (max-width: 700px) {
+  .note-kind-manager-unregistered {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: none;
+    display: flex;
+    gap: var(--size-2-1);
+  }
+  .note-kind-manager-nav-heading {
+    align-self: center;
+  }
+}
+
+.note-kind-manager-stats td {
+  height: 34px;
+}
+
+.note-kind-manager-hint-box {
+  margin: var(--size-4-2) 0;
+  padding: var(--size-4-2) var(--size-4-3);
+  border-radius: var(--radius-s);
+  background: rgba(var(--color-accent-rgb, 138, 92, 245), 0.1);
+  font-size: var(--font-ui-small);
+}
+
+.note-kind-manager-kind.is-just-added {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-s);
+}
+
+.note-kind-manager-sync-value {
+  width: 100%;
+}
