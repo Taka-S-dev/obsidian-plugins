@@ -2,7 +2,7 @@
 import { ItemView, Menu, Scope, setIcon, setTooltip, TFile, type TAbstractFile, type ViewStateResult, type WorkspaceLeaf, type WorkspaceSplit } from "obsidian";
 import { type BrokenLinks, brokenLinksTo, totalBroken } from "./broken-links.ts";
 import { type Change, ChangeList } from "./changes.ts";
-import { tabHeaderEl, refreshHeader } from "./obsidian-internals.ts";
+import { tabHeaderEl, refreshHeader, menuItemEl } from "./obsidian-internals.ts";
 import { askText } from "./paste-confirm.ts";
 import { type SessionContext, TerminalSession } from "./session.ts";
 import { searchColorsFor } from "./theme.ts";
@@ -244,11 +244,16 @@ export class TerminalView extends ItemView {
     this.app.workspace.requestSaveLayout();
   }
 
-  /** Moves to the next (1) or previous (-1) tab, wrapping around. */
-  cycle(step: number): void {
+  /** The terminal tabs in this tab group, in tab order. */
+  private siblings(): WorkspaceLeaf[] {
     const siblings = this.app.workspace.getLeavesOfType(VIEW_TYPE).filter(l => l.parent === this.leaf.parent);
     const children = (this.leaf.parent as unknown as { children: WorkspaceLeaf[] }).children;
-    siblings.sort((a, b) => children.indexOf(a) - children.indexOf(b));
+    return siblings.sort((a, b) => children.indexOf(a) - children.indexOf(b));
+  }
+
+  /** Moves to the next (1) or previous (-1) tab, wrapping around. */
+  cycle(step: number): void {
+    const siblings = this.siblings();
     if (siblings.length < 2) return;
     const index = siblings.indexOf(this.leaf);
     void this.app.workspace.revealLeaf(siblings[(index + step + siblings.length) % siblings.length]);
@@ -612,6 +617,7 @@ export class TerminalView extends ItemView {
   onPaneMenu(menu: Menu, source: string): void {
     super.onPaneMenu(menu, source);
     const { s, settings } = this.ctx;
+    this.addTerminalList(menu);
     const session = this.current;
     if (session) {
       menu.addItem(item => item.setSection("terminal-pane").setTitle(s.tabs.rename).setIcon("pencil")
@@ -632,6 +638,43 @@ export class TerminalView extends ItemView {
       menu.addItem((item) => item.setSection("terminal-pane").setTitle(s.review.reviewAll).setIcon("files")
         .onClick(() => this.ctx.reviewAllChanges()));
     }
+  }
+
+  /**
+   * The other terminals in this tab group, to switch to or close. In a sidebar the tabs are bare
+   * icons, so two terminals there look the same and have no x of their own.
+   */
+  private addTerminalList(menu: Menu): void {
+    const siblings = this.siblings();
+    if (siblings.length < 2) return;
+    siblings.forEach((leaf, i) => {
+      menu.addItem((item) => {
+        item.setSection("terminal-pane-list").setTitle(`${i + 1}. ${this.nameOf(leaf)}`).setIcon("square-terminal")
+          .setChecked(leaf === this.leaf).onClick(() => void this.app.workspace.revealLeaf(leaf));
+        // Each row closes its own terminal, as the x on a tab does; the menu stays open for more.
+        const row = menuItemEl(item);
+        if (!row) return;
+        const close = row.createDiv({ cls: "clickable-icon terminal-pane-menu-close", attr: { "aria-label": this.ctx.s.tabs.close } });
+        setIcon(close, "x");
+        close.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          row.remove();
+          leaf.detach();
+        });
+      });
+    });
+  }
+
+  /**
+   * A terminal tab's name. A tab Obsidian has not shown since it started is not built yet and
+   * answers with its type, so its saved name or profile stands in.
+   */
+  private nameOf(leaf: WorkspaceLeaf): string {
+    if (leaf.view instanceof TerminalView) return leaf.getDisplayText();
+    const saved = readState(leaf.getViewState().state);
+    const profile = this.ctx.settings.profiles.find((p) => p.id === saved?.sessions[0]);
+    return saved?.names?.[0] || profile?.name || profile?.command || this.ctx.s.untitled;
   }
 
   private button(parent: HTMLElement, icon: string, label: string, onClick: (event: MouseEvent) => void): HTMLElement {

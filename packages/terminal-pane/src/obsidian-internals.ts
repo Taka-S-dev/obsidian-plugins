@@ -65,6 +65,12 @@ export function draggedVaultPaths(app: App): string[] | null {
   return paths.length > 0 ? paths : null;
 }
 
+/** A menu item's row, to put a button of its own in, or undefined if not available. */
+export function menuItemEl(item: unknown): HTMLElement | undefined {
+  const el = (item as { dom?: unknown }).dom;
+  return el instanceof HTMLElement ? el : undefined;
+}
+
 /**
  * Redraws a leaf's tab title and its view's header after the display text changed. The header
  * keeps the text the view opened with otherwise.

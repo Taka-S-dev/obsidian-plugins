@@ -45,6 +45,23 @@
   50% { opacity: 0.25; }
 }
 
+/* The x on each terminal listed in the tab's menu, shown when its row is pointed at or picked. */
+.terminal-pane-menu-close {
+  margin-left: var(--size-4-2);
+  padding: var(--size-2-1);
+  opacity: 0;
+}
+
+.menu-item:hover .terminal-pane-menu-close,
+.menu-item.selected .terminal-pane-menu-close {
+  opacity: 1;
+}
+
+.terminal-pane-menu-close svg {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+}
+
 .terminal-pane-actions {
   display: flex;
   flex: 0 0 auto;

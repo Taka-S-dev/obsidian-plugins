@@ -24,6 +24,7 @@ Terminals use Obsidian's native tab bar.
 
 - Use **New terminal** or a profile entry in the tab context menu, or the **New terminal** command, to open a sibling tab in the same window.
 - Tabs show the running program's title. Use **Rename** or **Restart** in the context menu.
+- With two or more terminals in one place, right-clicking a terminal's tab lists them, numbered: pick one to switch to it, or its x to close it. This helps most in a sidebar, where tabs show only an icon and have no x.
 - Use Obsidian's standard controls to reorder, close, or move tabs. Closing a tab stops only its program.
 - In a terminal popout, **+** adds the default terminal. In the main window or a tab group containing notes or other views, it opens Obsidian's regular new tab.
 - Press Enter in an exited terminal to restart its program.
