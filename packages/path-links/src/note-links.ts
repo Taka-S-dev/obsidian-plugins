@@ -33,6 +33,8 @@ export interface LinkedNote {
 export interface FoundLink {
   note: LinkedNote;
   link: NoteLink;
+  /** Found only in its path or URL (or the other cells of its table row), not by any name. */
+  byPath: boolean;
 }
 
 // [label](<target>) or [label](target); the label may hold escaped brackets.
@@ -160,7 +162,8 @@ function matchRank(words: string[], names: string, link: NoteLink): number | nul
  * aliases, or in the link's text or target: a note found by its name brings all its links.
  * Notes come in the order of their best match (see matchRank), so a note found by a link's name
  * comes before one found only by a path; within that, the order given (most recently changed
- * first, say). A note's links keep their order in the note.
+ * first, say). A note's links keep their order in the note, except that those found only by a
+ * path come after the others, so the first row is the link most likely meant.
  */
 export function findLinks(notes: LinkedNote[], query: string): FoundLink[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
@@ -168,7 +171,7 @@ export function findLinks(notes: LinkedNote[], query: string): FoundLink[] {
   for (const note of notes) {
     const names = [note.name, ...note.aliases].join(" ");
     if (matchRank(words, names, { label: "", target: "", kind: "file", line: 0, heading: "", context: "", parent: "", more: "" }) === 0) {
-      groups.push({ rank: 0, found: note.links.map((link) => ({ note, link })) });
+      groups.push({ rank: 0, found: note.links.map((link) => ({ note, link, byPath: false })) });
       continue;
     }
     let best: number | null = null;
@@ -176,10 +179,10 @@ export function findLinks(notes: LinkedNote[], query: string): FoundLink[] {
     for (const link of note.links) {
       const rank = matchRank(words, names, link);
       if (rank === null) continue;
-      found.push({ note, link });
+      found.push({ note, link, byPath: rank === 3 });
       best = best === null ? rank : Math.min(best, rank);
     }
-    if (best !== null) groups.push({ rank: best, found });
+    if (best !== null) groups.push({ rank: best, found: [...found.filter((f) => !f.byPath), ...found.filter((f) => f.byPath)] });
   }
   // Array.prototype.sort is stable, so equal ranks keep the order given.
   return groups.sort((a, b) => a.rank - b.rank).flatMap((g) => g.found);

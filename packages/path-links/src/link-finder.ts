@@ -77,9 +77,10 @@ export class LinkFinder extends SuggestModal<Row> {
   getSuggestions(query: string): Row[] {
     const rows: Row[] = [];
     const found = findLinks(this.notes, query);
-    // The same link can be in several notes; the first found stands for it.
+    // The same link can be in several notes; the first found stands for it. A link found only
+    // in its path is not lifted: typing "fol" means a link named folder, not one inside it.
     const byKey = new Map<string, FoundLink>();
-    for (const f of found) if (!byKey.has(linkKey(f.link))) byKey.set(linkKey(f.link), f);
+    for (const f of found) if (!f.byPath && !byKey.has(linkKey(f.link))) byKey.set(linkKey(f.link), f);
     for (const key of mostUsed([...byKey.keys()], this.uses, Date.now()).slice(0, RECENT_SHOWN)) rows.push({ recent: true, ...byKey.get(key)! });
     // Each note's name once, with its first link.
     let last: LinkedNote | null = null;

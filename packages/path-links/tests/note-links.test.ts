@@ -107,6 +107,15 @@ test("findLinks puts notes found by a link's name before those found only by a p
   assert.deepEqual(findLinks(ranked, "c monthly").map((f) => f.link.label), ["Monthly reports"]);
 });
 
+test("findLinks marks links found only in their path", () => {
+  const plain: LinkedNote[] = [{ path: "n.md", name: "n", aliases: [], links: [link("Soup", "C:\\folder\\soup"), link("folder", "C:\\folder")] }];
+  // Soup comes first in the note, but only its path has "fol", so folder goes before it.
+  assert.deepEqual(findLinks(plain, "fol").map((f) => [f.link.label, f.byPath]), [["folder", false], ["Soup", true]]);
+  // Nothing typed, or the note found by its name: nothing is found by its path alone.
+  assert.deepEqual(findLinks(plain, "").map((f) => [f.link.label, f.byPath]), [["Soup", false], ["folder", false]]);
+  assert.deepEqual(findLinks(plain, "n").map((f) => [f.link.label, f.byPath]), [["Soup", false], ["folder", false]]);
+});
+
 test("findLinks matches every word, in the link's text or target too", () => {
   assert.deepEqual(findLinks(notes, "share acc").map((f) => f.link.label), ["Expenses"]);
   assert.deepEqual(findLinks(notes, "TIME").map((f) => f.link.label), ["Timesheet"]);
