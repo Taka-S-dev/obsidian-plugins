@@ -41,7 +41,7 @@ export class LinkFinder extends SuggestModal<Row> {
     this.emptyStateText = s.finder.empty;
     this.limit = 300;
     this.setInstructions([
-      { command: "↑↓ ctrl n/p ctrl j/k", purpose: s.finder.move },
+      { command: "↑↓", purpose: s.finder.move },
       { command: "↵", purpose: s.finder.open },
       { command: "shift ↵", purpose: s.finder.copy },
       { command: "ctrl ↵", purpose: s.finder.folder },

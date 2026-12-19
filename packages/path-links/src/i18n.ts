@@ -22,8 +22,8 @@ const en = {
     recent: "Opened lately",
     move: "to move",
     open: "to open",
-    copy: "to copy the path or URL",
-    reveal: "to go to it in the note",
+    copy: "to copy",
+    reveal: "to go to the note",
     folder: "to open its folder",
   },
   confirm: {
@@ -70,9 +70,9 @@ const ja: Strings = {
     recent: "最近開いたもの",
     move: "で選ぶ",
     open: "で開く",
-    copy: "でパスや URL をコピー",
-    reveal: "でノートのその行へ",
-    folder: "で入っているフォルダを開く",
+    copy: "でコピー",
+    reveal: "でノートの行へ",
+    folder: "でフォルダを開く",
   },
   confirm: {
     title: "プログラムとして実行されるファイルです",
