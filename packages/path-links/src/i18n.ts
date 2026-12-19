@@ -33,6 +33,10 @@ const en = {
     open: "Open",
   },
   settings: {
+    finderName: "Notes the link finder leaves out",
+    // Text between backquotes shows as code.
+    finderDesc: "One folder or note per line, written as in a .gitignore file. For example, `Daily/` leaves out that folder; `*`, `!*/` and `!Knowledge/**`, one per line, search only Knowledge.",
+    finderCount: (shown: number, total: number) => `Searches ${shown} of ${total} notes.`,
     trustedName: "Folders whose programs open without asking",
     trustedDesc: "One folder per line, on this PC's own drives (such as C:\\tools). Programs and scripts inside open without the confirmation. Add only folders that no one else writes to: not shared folders, Downloads or the Desktop.",
     rejected: (lines: string) => `Not used, as only folders on this PC's own drives count: ${lines}`,
@@ -77,6 +81,9 @@ const ja: Strings = {
     open: "開く",
   },
   settings: {
+    finderName: "リンクの検索に出さないノート",
+    finderDesc: "フォルダやノートを 1 行に 1 つ書く。書き方は .gitignore と同じ。例：`Daily/` でそのフォルダを外す。`*` `!*/` `!Knowledge/**` を 1 行ずつ書くと、Knowledge の中だけを探す。",
+    finderCount: (shown, total) => `${total} ノートのうち ${shown} ノートを探す。`,
     trustedName: "確認なしで開くプログラムのフォルダ",
     trustedDesc: "1 行に 1 つ、この PC のドライブにあるフォルダを書く（例：C:\\tools）。この中のプログラムやスクリプトは、確認なしで開く。自分しか書き込まないフォルダだけを書くこと。共有フォルダ、ダウンロード、デスクトップは書かない。",
     rejected: (lines) => `この PC のドライブのフォルダではないため使いません：${lines}`,

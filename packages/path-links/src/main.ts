@@ -6,6 +6,7 @@ import { buildLinks } from "./links.ts";
 import { copyButtons, fileLinkTarget, showSpinner, spinners } from "./live-preview.ts";
 import { LinkFinder } from "./link-finder.ts";
 import { extractLinks, linkKey, type FoundLink, type LinkedNote } from "./note-links.ts";
+import { noteFilter } from "./note-filter.ts";
 import { openPath, showInFolder } from "./open-path.ts";
 import { filePath, frontmatterEnd, InputError, insertion, parseEntries } from "./paths.ts";
 import { parseTrustedFolders } from "./safety.ts";
@@ -96,7 +97,12 @@ class PathLinksBlock extends MarkdownRenderChild {
   }
 }
 
-/** The trusted folders, one per line as typed, with the lines that cannot be used. */
+/** Text with the parts between backquotes shown as code. */
+function withCode(text: string): DocumentFragment {
+  return createFragment((f) => text.split("`").forEach((part, i) => (i % 2 ? f.createEl("code", { text: part }) : f.appendText(part))));
+}
+
+/** The notes the finder leaves out, and the trusted folders with the lines that cannot be used. */
 class PathLinksSettingTab extends PluginSettingTab {
   constructor(app: App, private plugin: PathLinksPlugin) {
     super(app, plugin);
@@ -106,6 +112,25 @@ class PathLinksSettingTab extends PluginSettingTab {
     const { containerEl } = this;
     const t = this.plugin.s.settings;
     containerEl.empty();
+    let count: HTMLElement | undefined;
+    const showCount = (text: string) => {
+      const searched = noteFilter(text);
+      const files = this.app.vault.getMarkdownFiles();
+      count?.setText(t.finderCount(files.filter((f) => searched(f.path)).length, files.length));
+    };
+    const finder = new Setting(containerEl)
+      .setName(t.finderName)
+      .setDesc(withCode(t.finderDesc))
+      .addTextArea((area) => {
+        area.setPlaceholder("Daily/").setValue(this.plugin.finderIgnore).onChange((text) => {
+          showCount(text);
+          void this.plugin.setFinderIgnore(text);
+        });
+        area.inputEl.rows = 4;
+        area.inputEl.addClass("path-links-finder-ignore");
+      });
+    count = finder.descEl.createDiv({ cls: "path-links-finder-count" });
+    showCount(this.plugin.finderIgnore);
     let warning: HTMLElement | undefined;
     const showRejected = (text: string) => {
       const { rejected } = parseTrustedFolders(text);
@@ -133,15 +158,15 @@ export default class PathLinksPlugin extends Plugin {
   /** The trusted folders as typed in the settings, one per line. */
   trustedText = "";
   private trusted: string[] = [];
+  /** The notes the finder leaves out, as lines of a .gitignore file. */
+  finderIgnore = "";
   private opening = new Set<string>();
   /** When each link was opened from the finder (see linkKey), to list those in daily use first. */
   private uses: LinkUses = {};
 
   async onload(): Promise<void> {
     const s = (this.s = stringsFor(getLanguage()));
-    const saved = (await this.loadData()) as { linkUses?: unknown; recentLinks?: unknown; trustedFolders?: unknown } | null;
-    this.uses = loadUses(saved?.linkUses, saved?.recentLinks, Date.now());
-    if (Array.isArray(saved?.trustedFolders)) this.applyTrusted(saved.trustedFolders.filter((f): f is string => typeof f === "string").join("\n"));
+    await this.loadSettings();
     this.addSettingTab(new PathLinksSettingTab(this.app, this));
     const copyPath = (path: string) => this.copyPath(path);
 
@@ -227,7 +252,8 @@ export default class PathLinksPlugin extends Plugin {
 
   /** Reads every note for its links and opens the finder over them. */
   private async openFinder(): Promise<void> {
-    const files = this.app.vault.getMarkdownFiles().sort((a, b) => b.stat.mtime - a.stat.mtime);
+    const searched = noteFilter(this.finderIgnore);
+    const files = this.app.vault.getMarkdownFiles().filter((f) => searched(f.path)).sort((a, b) => b.stat.mtime - a.stat.mtime);
     const notes: LinkedNote[] = [];
     for (const file of files) {
       const text = await this.app.vault.cachedRead(file);
@@ -265,9 +291,21 @@ export default class PathLinksPlugin extends Plugin {
     if (error) new Notice(this.s.openFailed(link.target, error), 8000);
   }
 
+  private async loadSettings(): Promise<void> {
+    const saved = (await this.loadData()) as { linkUses?: unknown; recentLinks?: unknown; trustedFolders?: unknown; finderIgnore?: unknown } | null;
+    this.uses = loadUses(saved?.linkUses, saved?.recentLinks, Date.now());
+    this.applyTrusted(Array.isArray(saved?.trustedFolders) ? saved.trustedFolders.filter((f): f is string => typeof f === "string").join("\n") : "");
+    this.finderIgnore = typeof saved?.finderIgnore === "string" ? saved.finderIgnore : "";
+  }
+
   private applyTrusted(text: string): void {
     this.trustedText = text;
     this.trusted = parseTrustedFolders(text).folders;
+  }
+
+  async setFinderIgnore(text: string): Promise<void> {
+    this.finderIgnore = text;
+    await this.save();
   }
 
   async setTrustedText(text: string): Promise<void> {
@@ -278,7 +316,7 @@ export default class PathLinksPlugin extends Plugin {
   private save(): Promise<void> {
     // Lines are kept as typed, including unusable ones, so the settings show them again.
     const trustedFolders = this.trustedText.split(/\r?\n/).map((l) => l.trim()).filter((l) => l !== "");
-    return this.saveData({ linkUses: this.uses, trustedFolders });
+    return this.saveData({ linkUses: this.uses, trustedFolders, finderIgnore: this.finderIgnore });
   }
 
   private copyFound({ link }: FoundLink): void {

@@ -11,5 +11,8 @@
   "devDependencies": {
     "@codemirror/state": "^6.5.0",
     "@codemirror/view": "^6.38.6"
+  },
+  "dependencies": {
+    "ignore": "^7.0.18"
   }
 }

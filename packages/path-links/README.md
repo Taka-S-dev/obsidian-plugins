@@ -57,6 +57,7 @@ Ctrl+P → "Path Links: Find a link in notes and open it" (a hotkey can be assig
 - The arrow keys move between links only, skipping the note names. A click on a note's name opens the note.
 - It finds `file://` and `http(s)://` links (`[name](...)`, `<...>` and bare URLs), not those in code blocks.
 - When links were opened (the last 10 times per link, up to 200 links) is kept in the plugin's `data.json`.
+- Notes written under "Notes the link finder leaves out" in the settings are not searched. The lines are written exactly as in a `.gitignore` file and matched against each note's path in the vault: `Daily/` leaves out that folder, and the three lines `*`, `!*/` and `!Knowledge/**` search only Knowledge. The count under the box shows how many notes are searched. Only the finder is narrowed; links in those notes still open as usual.
 
 It can also be opened from outside Obsidian: opening `obsidian://path-links-find?vault=<vault name>` brings Obsidian to the front with the box open, so a system-wide shortcut that opens this URL works from any app. Without `vault=`, Obsidian picks the vault; one URL per vault gives each shortcut its own vault.
 

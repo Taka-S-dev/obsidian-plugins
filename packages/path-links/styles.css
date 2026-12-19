@@ -68,3 +68,13 @@
 .path-links-finder-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
 .path-links-finder-heading { color: var(--text-faint); font-size: var(--font-ui-smaller); }
 .path-links-finder-sub { color: var(--text-faint); font-size: var(--font-ui-smaller); }
+
+/* The settings: lists of paths, in monospace so their lines read like a file. */
+.path-links-finder-ignore,
+.path-links-trusted {
+  font-family: var(--font-monospace);
+}
+
+.path-links-finder-count {
+  margin-top: var(--size-4-1);
+}
