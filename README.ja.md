@@ -13,6 +13,7 @@ Obsidian プラグインをまとめたリポジトリ。1 プラグイン = `pa
 | [loose-ends](packages/loose-ends/README.ja.md) | Vault の後始末の漏れを一覧にする。切れた画像・ファイルへのリンク、なくなった Vault の外のファイルへのリンク、使われていない添付ファイル、空のフォルダ |
 | [heading-levels](packages/heading-levels/README.ja.md) | 見出しの下の本文をレベルに応じて字下げし、レベルごとに見出しの大きさ・太さ・色・下線を指定する |
 | [sheet-view](packages/sheet-view/README.ja.md) | Bases に、表計算ソフトのように使える表のビューを足す。列の見出しで絞り込み・並べ替え、セルの編集・コピー・貼り付け |
+| [note-kind-manager](packages/note-kind-manager/README.ja.md) | テンプレートをノートの種類ごとの項目の定義にする。プロパティの入力フォーム、テンプレートの項目をノートにそろえる同期、種類ごとの状態を見る管理画面 |
 
 ## セットアップ
 
