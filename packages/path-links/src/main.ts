@@ -298,6 +298,11 @@ export default class PathLinksPlugin extends Plugin {
     this.finderIgnore = typeof saved?.finderIgnore === "string" ? saved.finderIgnore : "";
   }
 
+  /** data.json changed outside Obsidian (by hand, by sync): use it, so the next save does not undo it. */
+  async onExternalSettingsChange(): Promise<void> {
+    await this.loadSettings();
+  }
+
   private applyTrusted(text: string): void {
     this.trustedText = text;
     this.trusted = parseTrustedFolders(text).folders;
