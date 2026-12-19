@@ -31,7 +31,7 @@ const RECENT_SHOWN = 5;
 export class LinkFinder extends SuggestModal<Row> {
   constructor(
     app: App,
-    private s: Strings,
+    s: Strings,
     private notes: LinkedNote[],
     private uses: LinkUses,
     private actions: FinderActions,
