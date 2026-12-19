@@ -188,6 +188,29 @@ export function findLinks(notes: LinkedNote[], query: string): FoundLink[] {
   return groups.sort((a, b) => a.rank - b.rank).flatMap((g) => g.found);
 }
 
+/**
+ * Where the words typed appear in text, ignoring case, as [start, end) ranges in order, with
+ * overlapping ones joined. Empty when lowercasing changes the text's length, as then the places
+ * found would not line up with the text shown.
+ */
+export function matchSpans(text: string, words: readonly string[]): [number, number][] {
+  const lower = text.toLowerCase();
+  if (lower.length !== text.length) return [];
+  const spans: [number, number][] = [];
+  for (const word of words) {
+    if (!word) continue;
+    for (let at = lower.indexOf(word); at >= 0; at = lower.indexOf(word, at + word.length)) spans.push([at, at + word.length]);
+  }
+  spans.sort((a, b) => a[0] - b[0]);
+  const joined: [number, number][] = [];
+  for (const [start, end] of spans) {
+    const prev = joined[joined.length - 1];
+    if (prev && start <= prev[1]) prev[1] = Math.max(prev[1], end);
+    else joined.push([start, end]);
+  }
+  return joined;
+}
+
 /** What marks a link as the same one when it is opened again. */
 export function linkKey(link: Pick<NoteLink, "kind" | "target">): string {
   return `${link.kind}:${link.target}`;

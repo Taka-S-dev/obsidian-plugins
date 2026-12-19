@@ -1,6 +1,6 @@
 import { type App, setIcon, SuggestModal } from "obsidian";
 import type { Strings } from "./i18n.ts";
-import { findLinks, linkKey, linkTitle, type FoundLink, type LinkedNote } from "./note-links.ts";
+import { findLinks, linkKey, linkTitle, matchSpans, type FoundLink, type LinkedNote } from "./note-links.ts";
 import { mostUsed, type LinkUses } from "./usage.ts";
 
 /**
@@ -29,6 +29,9 @@ const RECENT_SHOWN = 5;
  * The links opened most often and most lately among those found come first.
  */
 export class LinkFinder extends SuggestModal<Row> {
+  /** The words typed, lowercased, to mark where they were found. */
+  private words: string[] = [];
+
   constructor(
     app: App,
     s: Strings,
@@ -76,6 +79,7 @@ export class LinkFinder extends SuggestModal<Row> {
 
   getSuggestions(query: string): Row[] {
     const rows: Row[] = [];
+    this.words = query.toLowerCase().split(/\s+/).filter(Boolean);
     const found = findLinks(this.notes, query);
     // The same link can be in several notes; the first found stands for it. A link found only
     // in its path is not lifted: typing "fol" means a link named folder, not one inside it.
@@ -111,9 +115,9 @@ export class LinkFinder extends SuggestModal<Row> {
       setIcon(group.createSpan({ cls: "path-links-finder-icon" }), "file-text");
       const text = group.createDiv({ cls: "path-links-finder-text" });
       const head = text.createDiv({ cls: "path-links-finder-title" });
-      head.createSpan({ text: row.group.name });
+      this.marked(head.createSpan(), row.group.name);
       // Its other names, which find it too.
-      if (row.group.aliases.length > 0) head.createSpan({ cls: "path-links-finder-heading", text: row.group.aliases.join(", ") });
+      if (row.group.aliases.length > 0) this.marked(head.createSpan({ cls: "path-links-finder-heading" }), row.group.aliases.join(", "));
       const folder = row.group.path.includes("/") ? row.group.path.slice(0, row.group.path.lastIndexOf("/")) : "";
       if (folder) text.createDiv({ cls: "path-links-finder-sub", text: folder });
     }
@@ -123,11 +127,22 @@ export class LinkFinder extends SuggestModal<Row> {
     const text = line.createDiv({ cls: "path-links-finder-text" });
     const title = linkTitle(row.link);
     const head = text.createDiv({ cls: "path-links-finder-title" });
-    head.createSpan({ text: title });
+    this.marked(head.createSpan(), title);
     // The heading it is under, when it is not already the name.
-    if (row.link.heading && row.link.heading !== title) head.createSpan({ cls: "path-links-finder-heading", text: `# ${row.link.heading}` });
+    if (row.link.heading && row.link.heading !== title) this.marked(head.createSpan({ cls: "path-links-finder-heading" }), `# ${row.link.heading}`);
     const sub = [...(row.recent ? [row.note.name] : []), ...(row.link.target !== title ? [row.link.target] : [])];
-    if (sub.length > 0) text.createDiv({ cls: "path-links-finder-sub", text: sub.join(" · ") });
+    if (sub.length > 0) this.marked(text.createDiv({ cls: "path-links-finder-sub" }), sub.join(" · "));
+  }
+
+  /** Writes text into el, with the words typed marked as the quick switcher marks them. */
+  private marked(el: HTMLElement, text: string): void {
+    let at = 0;
+    for (const [start, end] of matchSpans(text, this.words)) {
+      el.appendText(text.slice(at, start));
+      el.createSpan({ cls: "suggestion-highlight", text: text.slice(start, end) });
+      at = end;
+    }
+    el.appendText(text.slice(at));
   }
 
   onChooseSuggestion(row: Row): void {

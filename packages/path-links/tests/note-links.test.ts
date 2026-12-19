@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { extractLinks, findLinks, linkKey, linkTitle, type LinkedNote, type NoteLink } from "../src/note-links.ts";
+import { extractLinks, findLinks, linkKey, linkTitle, matchSpans, type LinkedNote, type NoteLink } from "../src/note-links.ts";
 
 test("extractLinks finds file and web links with their text and line", () => {
   const text = [
@@ -114,6 +114,15 @@ test("findLinks marks links found only in their path", () => {
   // Nothing typed, or the note found by its name: nothing is found by its path alone.
   assert.deepEqual(findLinks(plain, "").map((f) => [f.link.label, f.byPath]), [["Soup", false], ["folder", false]]);
   assert.deepEqual(findLinks(plain, "n").map((f) => [f.link.label, f.byPath]), [["Soup", false], ["folder", false]]);
+});
+
+test("matchSpans marks every word typed, ignoring case, joining overlaps", () => {
+  assert.deepEqual(matchSpans("C:\\Folder\\folder", ["fol"]), [[3, 6], [10, 13]]);
+  assert.deepEqual(matchSpans("Monthly reports", ["month", "nthly", "rep"]), [[0, 7], [8, 11]]);
+  assert.deepEqual(matchSpans("soup", []), []);
+  assert.deepEqual(matchSpans("soup", ["x"]), []);
+  // Lowercasing İ adds a letter, so nothing is marked rather than the wrong letters.
+  assert.deepEqual(matchSpans("İstanbul", ["stan"]), []);
 });
 
 test("findLinks matches every word, in the link's text or target too", () => {
