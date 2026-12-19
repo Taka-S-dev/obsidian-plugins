@@ -253,6 +253,11 @@ export default class PathLinksPlugin extends Plugin {
     else await this.openAndReport(link.target);
   }
 
+  private async openNote(path: string): Promise<void> {
+    const file = this.app.vault.getAbstractFileByPath(path);
+    if (file instanceof TFile) await this.app.workspace.getLeaf(false).openFile(file);
+  }
+
   private async showFoundInFolder({ link }: FoundLink): Promise<void> {
     this.uses = recordUse(this.uses, linkKey(link), Date.now());
     void this.save();
@@ -280,11 +285,6 @@ export default class PathLinksPlugin extends Plugin {
     if (link.kind === "file") return this.copyPath(link.target);
     try { clipboard.writeText(link.target); new Notice(this.s.urlCopied, 1400); }
     catch (error) { new Notice(this.s.copyFailed(String(error))); }
-  }
-
-  private async openNote(path: string): Promise<void> {
-    const file = this.app.vault.getAbstractFileByPath(path);
-    if (file instanceof TFile) await this.app.workspace.getLeaf(false).openFile(file);
   }
 
   private async reveal({ note, link }: FoundLink): Promise<void> {

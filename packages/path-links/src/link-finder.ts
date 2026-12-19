@@ -4,10 +4,11 @@ import { findLinks, linkKey, linkTitle, type FoundLink, type LinkedNote } from "
 import { mostUsed, type LinkUses } from "./usage.ts";
 
 /**
- * One row: a note, which opens the note; a link, listed under its note; or a link in frequent
- * use, at the top with its note named under it.
+ * One row per link: a link in frequent use, at the top with its note named under it, or a link
+ * listed under its note. The first link of each note also carries the note's name above it, so
+ * the arrow keys move only between links.
  */
-type Row = { kind: "note"; note: LinkedNote } | ({ kind: "link"; recent: boolean } & FoundLink);
+type Row = { recent: boolean; group?: LinkedNote } & FoundLink;
 
 export interface FinderActions {
   open(found: FoundLink): void;
@@ -23,7 +24,8 @@ const RECENT_SHOWN = 5;
 
 /**
  * Like the quick switcher, but for the links in notes: typing a note's name lists the note with
- * its links under it. Enter on a link opens it without opening the note; on the note, the note.
+ * its links under it. Enter opens a link without opening the note; Alt+Enter, or a click on the
+ * note's name, opens the note.
  * The links opened most often and most lately among those found come first.
  */
 export class LinkFinder extends SuggestModal<Row> {
@@ -45,15 +47,14 @@ export class LinkFinder extends SuggestModal<Row> {
       { command: "ctrl ↵", purpose: s.finder.folder },
       { command: "alt ↵", purpose: s.finder.reveal },
     ]);
-    // The other keys act on the row picked, then close, as Enter does. On a note, both open it.
+    // The other keys act on the row picked, then close, as Enter does.
     const on = (mod: "Shift" | "Alt" | "Mod", act: (found: FoundLink) => void) =>
       this.scope.register([mod], "Enter", (e) => {
         const row = this.selected();
         if (!row || e.isComposing) return;
         e.preventDefault();
         this.close();
-        if (row.kind === "note") this.actions.openNote(row.note);
-        else act(row);
+        act(row);
         return false;
       });
     on("Shift", (found) => this.actions.copy(found));
@@ -79,34 +80,44 @@ export class LinkFinder extends SuggestModal<Row> {
     // The same link can be in several notes; the first found stands for it.
     const byKey = new Map<string, FoundLink>();
     for (const f of found) if (!byKey.has(linkKey(f.link))) byKey.set(linkKey(f.link), f);
-    for (const key of mostUsed([...byKey.keys()], this.uses, Date.now()).slice(0, RECENT_SHOWN)) rows.push({ kind: "link", recent: true, ...byKey.get(key)! });
-    // Each note once, before its links.
+    for (const key of mostUsed([...byKey.keys()], this.uses, Date.now()).slice(0, RECENT_SHOWN)) rows.push({ recent: true, ...byKey.get(key)! });
+    // Each note's name once, with its first link.
     let last: LinkedNote | null = null;
     for (const f of found) {
-      if (f.note !== last) rows.push({ kind: "note", note: f.note });
+      rows.push({ recent: false, group: f.note !== last ? f.note : undefined, ...f });
       last = f.note;
-      rows.push({ kind: "link", recent: false, ...f });
     }
     return rows;
   }
 
   renderSuggestion(row: Row, el: HTMLElement): void {
     el.addClass("path-links-finder-row");
-    if (row.kind === "note") {
-      el.addClass("path-links-finder-note");
-      const line = el.createDiv({ cls: "path-links-finder-line" });
-      setIcon(line.createSpan({ cls: "path-links-finder-icon" }), "file-text");
-      const text = line.createDiv({ cls: "path-links-finder-text" });
+    if (row.group) {
+      // The note's name, drawn as a heading over its first link: part of that row, not a row of
+      // its own, so the list never stops on it.
+      el.addClass("path-links-finder-first");
+      const group = el.createDiv({ cls: "path-links-finder-group" });
+      // A click on the name opens the note; stopped here, it never reaches the link's row.
+      const note = row.group;
+      group.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        this.close();
+        this.actions.openNote(note);
+      });
+      // Nor does hovering it pick the link below, which a click here would not open.
+      for (const type of ["mousemove", "mouseover"]) group.addEventListener(type, (e) => e.stopPropagation());
+      setIcon(group.createSpan({ cls: "path-links-finder-icon" }), "file-text");
+      const text = group.createDiv({ cls: "path-links-finder-text" });
       const head = text.createDiv({ cls: "path-links-finder-title" });
-      head.createSpan({ text: row.note.name });
+      head.createSpan({ text: row.group.name });
       // Its other names, which find it too.
-      if (row.note.aliases.length > 0) head.createSpan({ cls: "path-links-finder-heading", text: row.note.aliases.join(", ") });
-      const folder = row.note.path.includes("/") ? row.note.path.slice(0, row.note.path.lastIndexOf("/")) : "";
+      if (row.group.aliases.length > 0) head.createSpan({ cls: "path-links-finder-heading", text: row.group.aliases.join(", ") });
+      const folder = row.group.path.includes("/") ? row.group.path.slice(0, row.group.path.lastIndexOf("/")) : "";
       if (folder) text.createDiv({ cls: "path-links-finder-sub", text: folder });
-      return;
     }
     if (!row.recent) el.addClass("path-links-finder-link");
-    const line = el.createDiv({ cls: "path-links-finder-line" });
+    const line = el.createDiv({ cls: "path-links-finder-line path-links-finder-body" });
     setIcon(line.createSpan({ cls: "path-links-finder-icon" }), row.recent ? "history" : row.link.kind === "file" ? "folder-open" : "globe");
     const text = line.createDiv({ cls: "path-links-finder-text" });
     const title = linkTitle(row.link);
@@ -119,8 +130,7 @@ export class LinkFinder extends SuggestModal<Row> {
   }
 
   onChooseSuggestion(row: Row): void {
-    if (row.kind === "note") this.actions.openNote(row.note);
-    else this.actions.open(row);
+    this.actions.open(row);
   }
 
   /** The row picked with the arrow keys. */
