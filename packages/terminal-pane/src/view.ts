@@ -61,8 +61,6 @@ export class TerminalView extends ItemView {
   private readonly typedAt = new Map<string, number>();
   /** Set once the first tabs exist, from the saved state or, failing that, the default profile. */
   private populated = false;
-  /** The tab being dragged to a new place in the row, while it is. */
-
 
   constructor(leaf: WorkspaceLeaf, private readonly ctx: SessionContext) {
     super(leaf);
@@ -299,7 +297,6 @@ export class TerminalView extends ItemView {
 
   focusActive(): void { this.current?.focus(); }
 
-  /** Re-reads colors, font and font size for every tab. */
   /** The tab's own row already names the terminals; without the title bar they get its height. */
   private applyTitleBar(): void {
     this.containerEl.toggleClass("terminal-pane-no-title-bar", !this.ctx.settings.showTitleBar);
@@ -310,6 +307,7 @@ export class TerminalView extends ItemView {
     return this.sessions;
   }
 
+  /** Re-reads colors, font and font size for every tab. */
   applyAppearance(): void {
     this.applyTitleBar();
     for (const session of this.sessions) session.applyAppearance();
