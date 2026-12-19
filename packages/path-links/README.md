@@ -61,6 +61,8 @@ Ctrl+P → "Path Links: Find a link in notes and open it" (a hotkey can be assig
 
 It can also be opened from outside Obsidian: opening `obsidian://path-links-find?vault=<vault name>` brings Obsidian to the front with the box open, so a system-wide shortcut that opens this URL works from any app. Without `vault=`, Obsidian picks the vault; one URL per vault gives each shortcut its own vault.
 
+Without any extra tool, a desktop shortcut works: create a shortcut to the URL on the desktop or in the Start menu, then set a key in the Shortcut key box of its properties. Windows may only flash Obsidian's taskbar button instead of bringing it to the front; if the tool behind the shortcut can activate a window, have it bring Obsidian forward before opening the URL.
+
 ## How links open
 
 Folders are opened by passing the original path to explorer.exe as a single argument. Obsidian's default handling opens folders behind the Obsidian window. Files open in their associated application. If the folder check or the launch fails, Obsidian's default handling is used. No shell command string is ever built. Bringing Explorer to the front is subject to Windows' focus rules, so it is not guaranteed on every system.
