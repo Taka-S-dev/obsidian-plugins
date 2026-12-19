@@ -1,4 +1,4 @@
-import { type Editor, getLanguage, MarkdownRenderChild, Notice, parseFrontMatterAliases, Plugin, setIcon, TFile } from "obsidian";
+import { type App, type Editor, getLanguage, MarkdownRenderChild, Notice, parseFrontMatterAliases, Plugin, PluginSettingTab, setIcon, Setting, TFile } from "obsidian";
 import { clipboard, shell } from "electron";
 import { confirmRiskyOpen } from "./confirm.ts";
 import { stringsFor, type Strings } from "./i18n.ts";
@@ -8,6 +8,7 @@ import { LinkFinder } from "./link-finder.ts";
 import { extractLinks, linkKey, remember, type FoundLink, type LinkedNote } from "./note-links.ts";
 import { openPath } from "./open-path.ts";
 import { filePath, frontmatterEnd, InputError, insertion, parseEntries } from "./paths.ts";
+import { parseTrustedFolders } from "./safety.ts";
 
 /**
  * The file:// target of a property link (Properties panel or Bases), or null.
@@ -97,16 +98,53 @@ class PathLinksBlock extends MarkdownRenderChild {
 /** How many recently opened links are kept, for the top of the link finder. */
 const RECENT_LIMIT = 50;
 
+/** The trusted folders, one per line as typed, with the lines that cannot be used. */
+class PathLinksSettingTab extends PluginSettingTab {
+  constructor(app: App, private plugin: PathLinksPlugin) {
+    super(app, plugin);
+  }
+
+  display(): void {
+    const { containerEl } = this;
+    const t = this.plugin.s.settings;
+    containerEl.empty();
+    let warning: HTMLElement | undefined;
+    const showRejected = (text: string) => {
+      const { rejected } = parseTrustedFolders(text);
+      warning?.remove();
+      warning = undefined;
+      if (rejected.length > 0) warning = containerEl.createDiv({ cls: "mod-warning", text: t.rejected(rejected.join(", ")) });
+    };
+    new Setting(containerEl)
+      .setName(t.trustedName)
+      .setDesc(t.trustedDesc)
+      .addTextArea((area) => {
+        area.setPlaceholder("C:\\tools").setValue(this.plugin.trustedText).onChange((text) => {
+          showRejected(text);
+          void this.plugin.setTrustedText(text);
+        });
+        area.inputEl.rows = 4;
+        area.inputEl.addClass("path-links-trusted");
+      });
+    showRejected(this.plugin.trustedText);
+  }
+}
+
 export default class PathLinksPlugin extends Plugin {
-  private s: Strings = stringsFor("en");
+  s: Strings = stringsFor("en");
+  /** The trusted folders as typed in the settings, one per line. */
+  trustedText = "";
+  private trusted: string[] = [];
   private opening = new Set<string>();
   /** Links opened from the finder, most recent first (see linkKey). */
   private recent: string[] = [];
 
   async onload(): Promise<void> {
     const s = (this.s = stringsFor(getLanguage()));
-    const saved = (await this.loadData()) as { recentLinks?: unknown } | null;
+    const saved = (await this.loadData()) as { recentLinks?: unknown; trustedFolders?: unknown } | null;
     if (Array.isArray(saved?.recentLinks)) this.recent = saved.recentLinks.filter((k): k is string => typeof k === "string").slice(0, RECENT_LIMIT);
+    if (Array.isArray(saved?.trustedFolders)) this.applyTrusted(saved.trustedFolders.filter((f): f is string => typeof f === "string").join("\n"));
+    this.addSettingTab(new PathLinksSettingTab(this.app, this));
     const copyPath = (path: string) => this.copyPath(path);
 
     this.registerMarkdownCodeBlockProcessor("path-links", (source, el, ctx) => {
@@ -210,10 +248,26 @@ export default class PathLinksPlugin extends Plugin {
 
   private async openFound({ link }: FoundLink): Promise<void> {
     this.recent = remember(this.recent, linkKey(link), RECENT_LIMIT);
-    void this.saveData({ recentLinks: this.recent });
+    void this.save();
     // Only http and https links are found, so the browser is the one to open them.
     if (link.kind === "web") await shell.openExternal(link.target);
     else await this.openAndReport(link.target);
+  }
+
+  private applyTrusted(text: string): void {
+    this.trustedText = text;
+    this.trusted = parseTrustedFolders(text).folders;
+  }
+
+  async setTrustedText(text: string): Promise<void> {
+    this.applyTrusted(text);
+    await this.save();
+  }
+
+  private save(): Promise<void> {
+    // Lines are kept as typed, including unusable ones, so the settings show them again.
+    const trustedFolders = this.trustedText.split(/\r?\n/).map((l) => l.trim()).filter((l) => l !== "");
+    return this.saveData({ recentLinks: this.recent, trustedFolders });
   }
 
   private copyFound({ link }: FoundLink): void {
@@ -263,7 +317,8 @@ export default class PathLinksPlugin extends Plugin {
   }
 
   /**
-   * Every open goes through here, so files Windows would execute always ask first.
+   * Every open goes through here, so files Windows would execute ask first unless they are
+   * inside a trusted folder.
    * Repeat clicks on a path that is still opening are ignored, and the clicked element
    * shows a spinner meanwhile; an unreachable share can take many seconds to answer.
    * Cancelling the confirmation or failing to open releases the link at once.
@@ -276,7 +331,7 @@ export default class PathLinksPlugin extends Plugin {
     const slow = window.setTimeout(() => { notice = new Notice(this.s.opening(path), 0); }, 1500);
     let launched = false;
     try {
-      const error = await openPath(path, (p) => confirmRiskyOpen(this.app, p, this.s));
+      const error = await openPath(path, (p) => confirmRiskyOpen(this.app, p, this.s), this.trusted);
       if (error) new Notice(this.s.openFailed(path, error), 8000);
       launched = error === "";
     } catch (error) { new Notice(this.s.openFailed(path, String(error)), 8000); }

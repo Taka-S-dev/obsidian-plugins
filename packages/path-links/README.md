@@ -69,6 +69,12 @@ Some Markdown previews do not open `file://` links at all, because one click on 
 Path Links opens them, but asks first for file types Windows runs rather than displays (`.exe` `.bat` `.cmd` `.ps1` `.vbs` `.js` `.msi` `.lnk` `.url` `.reg` and others). Cancel is the default, and closing the dialog with Esc also cancels.
 Folders, documents and images open without asking. Trailing dots or spaces (`setup.exe.`) and alternate data streams (`a.txt:b.exe`) are treated as executables too.
 
+Folders listed one per line under "Folders whose programs open without asking" in the settings let the programs and scripts inside open without the confirmation, for a folder of tools in daily use. The list starts empty, so everything asks.
+
+- Only folders on this PC's own drives (`C:\tools`) can be listed, not shared folders (`\\server\share`).
+- A link's path is judged by where it really leads, after `..`, junctions and symbolic links. A path that looks inside a listed folder but leads outside it or onto a share still asks, as does one with trailing dots or an alternate data stream.
+- List only folders no one else writes to. A shared folder, Downloads or the Desktop would let a script someone else or a download put there run with one click on a link.
+
 ## Caution
 
 - This plugin opens Windows files and folders from links in notes. What an opened file does depends on the file and its associated application.

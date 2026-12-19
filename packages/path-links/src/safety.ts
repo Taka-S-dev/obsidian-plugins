@@ -34,3 +34,38 @@ export function isRiskyFile(path: string): boolean {
   if (dot <= 0) return false;
   return RISKY_EXTENSIONS.has(name.slice(dot + 1).toLowerCase());
 }
+
+// Folders the user trusts: programs inside them open without asking. Only folders on a local
+// drive qualify, since anyone who can write to a share could drop a script there.
+
+/** An absolute path on a drive letter (C:\...), not a share (\\server) or a device path (\\?\). */
+export function isLocalPath(path: string): boolean {
+  return /^[A-Za-z]:[\\/]/.test(path) && !path.slice(2).includes(":");
+}
+
+/**
+ * Whether a link's path reads the way Windows will open it: no trailing dots or spaces and no
+ * alternate data stream. Anything else keeps asking even inside a trusted folder.
+ */
+export function isPlainPath(path: string): boolean {
+  return isLocalPath(path) && !/[. ]$/.test(baseName(path));
+}
+
+/** Whether file lies inside folder. Both must already be resolved (no "..", no links). */
+export function isInsideFolder(file: string, folder: string): boolean {
+  const norm = (p: string) => p.replace(/\//g, "\\").replace(/\\+$/, "").toLowerCase();
+  return norm(file).startsWith(`${norm(folder)}\\`);
+}
+
+/** The settings text, one folder per line, split into usable folders and rejected lines. */
+export function parseTrustedFolders(text: string): { folders: string[]; rejected: string[] } {
+  const folders: string[] = [];
+  const rejected: string[] = [];
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim().replace(/^"(.*)"$/, "$1");
+    if (line === "") continue;
+    if (isLocalPath(line) && !/[\\/]\.\.?([\\/]|$)/.test(line)) folders.push(line);
+    else rejected.push(line);
+  }
+  return { folders, rejected };
+}

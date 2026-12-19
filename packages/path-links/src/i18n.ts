@@ -31,6 +31,11 @@ const en = {
     cancel: "Cancel",
     open: "Open",
   },
+  settings: {
+    trustedName: "Folders whose programs open without asking",
+    trustedDesc: "One folder per line, on this PC's own drives (such as C:\\tools). Programs and scripts inside open without the confirmation. Add only folders that no one else writes to: not shared folders, Downloads or the Desktop.",
+    rejected: (lines: string) => `Not used, as only folders on this PC's own drives count: ${lines}`,
+  },
   inputErrors: {
     empty: "The clipboard has no path or URL.",
     notAbsolute: "Copy an absolute Windows path, such as \\\\server\\share or C:\\Users.",
@@ -68,6 +73,11 @@ const ja: Strings = {
     body: "このリンク先は、開くとプログラムやスクリプトとして実行される種類のファイルです。出どころを確認してから開いてください。",
     cancel: "キャンセル",
     open: "開く",
+  },
+  settings: {
+    trustedName: "確認なしで開くプログラムのフォルダ",
+    trustedDesc: "1 行に 1 つ、この PC のドライブにあるフォルダを書く（例：C:\\tools）。この中のプログラムやスクリプトは、確認なしで開く。自分しか書き込まないフォルダだけを書くこと。共有フォルダ、ダウンロード、デスクトップは書かない。",
+    rejected: (lines) => `この PC のドライブのフォルダではないため使いません：${lines}`,
   },
   inputErrors: {
     empty: "クリップボードにパスやURLがありません。",
