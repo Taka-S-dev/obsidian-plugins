@@ -12,6 +12,7 @@ A collection of Obsidian plugins, one package per plugin under `packages/`. Each
 | [secretary](packages/secretary/README.md) | A secretary inside Obsidian: an inbox, reminders and notices that other programs can send through a queue folder, a side panel, and a heartbeat that announces them |
 | [loose-ends](packages/loose-ends/README.md) | Lists what is left over in a vault: broken links to images and files, links to files outside the vault that are gone, unused attachments and empty folders |
 | [heading-levels](packages/heading-levels/README.md) | Indents the text under each heading by its level, and sets each level's size, weight, colour and underline |
+| [sheet-view](packages/sheet-view/README.md) | Adds a spreadsheet-like table view to Bases: filter and sort from column headers, edit, copy and paste cells |
 
 ## Setup
 
