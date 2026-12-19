@@ -1,0 +1,9 @@
+{
+  "id": "sheet-view",
+  "name": "Sheet View",
+  "version": "0.1.0",
+  "minAppVersion": "1.10.0",
+  "description": "Adds a spreadsheet-like table view to Bases: filter and sort from column headers, select ranges of cells, and type, paste, delete and undo.",
+  "author": "Taka-S-dev",
+  "isDesktopOnly": false
+}
