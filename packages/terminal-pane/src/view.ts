@@ -533,10 +533,6 @@ export class TerminalView extends ItemView {
     if (focusTerminal) this.current?.focus();
   }
 
-  private isShown(): boolean {
-    return this.contentEl.clientWidth > 0 && this.contentEl.clientHeight > 0;
-  }
-
   /**
    * Obsidian's status bar floats over the bottom right of the window, on top of whatever pane is
    * there. Keeps the terminal's last rows out from under it.
@@ -571,7 +567,7 @@ export class TerminalView extends ItemView {
       this.statusBar = bar;
     }
     let overlap = 0;
-    // Not isShown(): a fixed element has no offsetParent, so that reports it as hidden.
+    // Judged by its box, since a fixed element has no offsetParent even when shown.
     const rect = bar?.getBoundingClientRect();
     if (rect && rect.width > 0 && rect.height > 0) {
       const pane = body.getBoundingClientRect();
