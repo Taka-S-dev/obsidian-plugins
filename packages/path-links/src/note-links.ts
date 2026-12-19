@@ -165,8 +165,3 @@ export function findLinks(notes: LinkedNote[], query: string): FoundLink[] {
 export function linkKey(link: Pick<NoteLink, "kind" | "target">): string {
   return `${link.kind}:${link.target}`;
 }
-
-/** The recently opened list after opening one: it goes to the top, the list kept to `limit`. */
-export function remember(recent: string[], key: string, limit: number): string[] {
-  return [key, ...recent.filter((k) => k !== key)].slice(0, limit);
-}

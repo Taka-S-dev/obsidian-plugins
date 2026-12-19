@@ -50,12 +50,12 @@ Ctrl+P → "Path Links: Find a link in notes and open it" (a hotkey can be assig
 
 - What is typed narrows notes by name (or by an alias in their `aliases` property) and lists each with its links indented under it; a link's text, path or URL, the heading above it, the words on its line and the item it is listed under match too.
 - A link pasted as its path is named after the words on its line ("Reports" in `- Reports: [path](...)`), else the list item it is indented under, else the nearest heading above it (`# Archive path`). A link in a table is named after the leftmost other cell with words; the other cells find it without being shown.
-- The heading goes to the right of the name and the path under it, in small type; for the links opened lately, the note too. Words separated by spaces must all appear.
-- With nothing typed, the links opened lately (up to 5) come first, then the notes with links, most recently changed first.
+- The heading goes to the right of the name and the path under it, in small type; for the links in frequent use shown at the top, the note too. Words separated by spaces must all appear.
+- The links found that are in frequent use (up to 5) come first, judged by both how often and how lately they were opened, so a link opened every day is not pushed out by one opened once yesterday. The notes with links follow, most recently changed first.
 - Besides ↑↓, Ctrl+N / Ctrl+J move down and Ctrl+P / Ctrl+K up.
-- Enter on a link opens it (a folder in Explorer, a URL in the browser, as a click on the link would). Shift+Enter copies the path or URL; Alt+Enter opens the note at that line. Enter on a note opens the note.
+- Enter on a link opens it (a folder in Explorer, a URL in the browser, as a click on the link would). Shift+Enter copies the path or URL; Ctrl+Enter opens the folder a file is in, in Explorer, with the file picked (a URL opens as with Enter); Alt+Enter opens the note at that line. Enter on a note opens the note.
 - It finds `file://` and `http(s)://` links (`[name](...)`, `<...>` and bare URLs), not those in code blocks.
-- The links opened lately (up to 50) are kept in the plugin's `data.json`.
+- When links were opened (the last 10 times per link, up to 200 links) is kept in the plugin's `data.json`.
 
 It can also be opened from outside Obsidian: opening `obsidian://path-links-find?vault=<vault name>` brings Obsidian to the front with the box open, so a system-wide shortcut that opens this URL works from any app. Without `vault=`, Obsidian picks the vault; one URL per vault gives each shortcut its own vault.
 

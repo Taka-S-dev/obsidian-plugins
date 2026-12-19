@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { extractLinks, findLinks, linkKey, linkTitle, remember, type LinkedNote, type NoteLink } from "../src/note-links.ts";
+import { extractLinks, findLinks, linkKey, linkTitle, type LinkedNote, type NoteLink } from "../src/note-links.ts";
 
 test("extractLinks finds file and web links with their text and line", () => {
   const text = [
@@ -101,9 +101,6 @@ test("findLinks matches every word, in the link's text or target too", () => {
   assert.equal(findLinks(notes, "nothing").length, 0);
 });
 
-test("remember puts the opened link on top, once, within the limit", () => {
-  const key = linkKey({ kind: "web", target: "https://example.com/time" });
-  assert.equal(key, "web:https://example.com/time");
-  assert.deepEqual(remember(["a", key, "b"], key, 3), [key, "a", "b"]);
-  assert.deepEqual(remember(["a", "b", "c"], "d", 3), ["d", "a", "b"]);
+test("a link is keyed by its kind and target", () => {
+  assert.equal(linkKey({ kind: "web", target: "https://example.com/time" }), "web:https://example.com/time");
 });

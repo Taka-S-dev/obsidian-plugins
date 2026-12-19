@@ -59,3 +59,41 @@ export async function openPath(path: string, confirmRisky: (path: string) => Pro
     return shell.openPath(path);
   }
 }
+
+/**
+ * Opens the folder a file or folder is in, in Explorer, with that item picked. A path that
+ * cannot be found opens its folder instead, as Explorer would otherwise fall back to Documents.
+ * Resolves to an error message, or "" on success.
+ */
+export async function showInFolder(path: string): Promise<string> {
+  if (process.platform !== "win32") {
+    shell.showItemInFolder(path);
+    return "";
+  }
+  // A drive root has no folder to show it in, so it just opens.
+  if (/^[A-Za-z]:[\\/]?$/.test(path)) return openPath(path, async () => false).then((e) => e ?? "");
+  // A trailing backslash would escape the closing quote below.
+  const target = path.replace(/[\\/]+$/, "");
+  try {
+    await stat(target);
+  } catch {
+    const parent = win32.dirname(target);
+    return parent === target ? "" : openPath(parent, async () => false).then((e) => e ?? "");
+  }
+  // Explorer reads /select only when the path follows it inside the same argument, so the
+  // argument is passed as written. Windows paths cannot contain quotes, which keeps it one
+  // argument; no shell is involved.
+  if (target.includes('"')) return "Invalid path";
+  const explorer = win32.join(process.env.SystemRoot || "C:\\Windows", "explorer.exe");
+  try {
+    await new Promise<void>((resolve, reject) => {
+      // Detached: an Explorer started with /select and still attached to Obsidian shows nothing.
+      const child = spawn(explorer, [`/select,"${target}"`], { shell: false, windowsVerbatimArguments: true, detached: true, windowsHide: false, stdio: "ignore" });
+      child.once("error", reject);
+      child.once("spawn", () => { child.unref(); resolve(); });
+    });
+    return "";
+  } catch (error) {
+    return String(error);
+  }
+}

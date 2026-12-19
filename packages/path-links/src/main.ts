@@ -5,10 +5,11 @@ import { stringsFor, type Strings } from "./i18n.ts";
 import { buildLinks } from "./links.ts";
 import { copyButtons, fileLinkTarget, showSpinner, spinners } from "./live-preview.ts";
 import { LinkFinder } from "./link-finder.ts";
-import { extractLinks, linkKey, remember, type FoundLink, type LinkedNote } from "./note-links.ts";
-import { openPath } from "./open-path.ts";
+import { extractLinks, linkKey, type FoundLink, type LinkedNote } from "./note-links.ts";
+import { openPath, showInFolder } from "./open-path.ts";
 import { filePath, frontmatterEnd, InputError, insertion, parseEntries } from "./paths.ts";
 import { parseTrustedFolders } from "./safety.ts";
+import { loadUses, recordUse, type LinkUses } from "./usage.ts";
 
 /**
  * The file:// target of a property link (Properties panel or Bases), or null.
@@ -95,9 +96,6 @@ class PathLinksBlock extends MarkdownRenderChild {
   }
 }
 
-/** How many recently opened links are kept, for the top of the link finder. */
-const RECENT_LIMIT = 50;
-
 /** The trusted folders, one per line as typed, with the lines that cannot be used. */
 class PathLinksSettingTab extends PluginSettingTab {
   constructor(app: App, private plugin: PathLinksPlugin) {
@@ -136,13 +134,13 @@ export default class PathLinksPlugin extends Plugin {
   trustedText = "";
   private trusted: string[] = [];
   private opening = new Set<string>();
-  /** Links opened from the finder, most recent first (see linkKey). */
-  private recent: string[] = [];
+  /** When each link was opened from the finder (see linkKey), to list those in daily use first. */
+  private uses: LinkUses = {};
 
   async onload(): Promise<void> {
     const s = (this.s = stringsFor(getLanguage()));
-    const saved = (await this.loadData()) as { recentLinks?: unknown; trustedFolders?: unknown } | null;
-    if (Array.isArray(saved?.recentLinks)) this.recent = saved.recentLinks.filter((k): k is string => typeof k === "string").slice(0, RECENT_LIMIT);
+    const saved = (await this.loadData()) as { linkUses?: unknown; recentLinks?: unknown; trustedFolders?: unknown } | null;
+    this.uses = loadUses(saved?.linkUses, saved?.recentLinks, Date.now());
     if (Array.isArray(saved?.trustedFolders)) this.applyTrusted(saved.trustedFolders.filter((f): f is string => typeof f === "string").join("\n"));
     this.addSettingTab(new PathLinksSettingTab(this.app, this));
     const copyPath = (path: string) => this.copyPath(path);
@@ -238,20 +236,28 @@ export default class PathLinksPlugin extends Plugin {
       const aliases = parseFrontMatterAliases(this.app.metadataCache.getFileCache(file)?.frontmatter) ?? [];
       if (links.length > 0) notes.push({ path: file.path, name: file.basename, aliases, links });
     }
-    new LinkFinder(this.app, this.s, notes, this.recent, {
+    new LinkFinder(this.app, this.s, notes, this.uses, {
       open: (row) => void this.openFound(row),
       copy: (row) => this.copyFound(row),
       reveal: (row) => void this.reveal(row),
+      showInFolder: (row) => void this.showFoundInFolder(row),
       openNote: (note) => void this.openNote(note.path),
     }).open();
   }
 
   private async openFound({ link }: FoundLink): Promise<void> {
-    this.recent = remember(this.recent, linkKey(link), RECENT_LIMIT);
+    this.uses = recordUse(this.uses, linkKey(link), Date.now());
     void this.save();
     // Only http and https links are found, so the browser is the one to open them.
     if (link.kind === "web") await shell.openExternal(link.target);
     else await this.openAndReport(link.target);
+  }
+
+  private async showFoundInFolder({ link }: FoundLink): Promise<void> {
+    this.uses = recordUse(this.uses, linkKey(link), Date.now());
+    void this.save();
+    const error = await showInFolder(link.target).catch((e) => String(e));
+    if (error) new Notice(this.s.openFailed(link.target, error), 8000);
   }
 
   private applyTrusted(text: string): void {
@@ -267,7 +273,7 @@ export default class PathLinksPlugin extends Plugin {
   private save(): Promise<void> {
     // Lines are kept as typed, including unusable ones, so the settings show them again.
     const trustedFolders = this.trustedText.split(/\r?\n/).map((l) => l.trim()).filter((l) => l !== "");
-    return this.saveData({ recentLinks: this.recent, trustedFolders });
+    return this.saveData({ linkUses: this.uses, trustedFolders });
   }
 
   private copyFound({ link }: FoundLink): void {

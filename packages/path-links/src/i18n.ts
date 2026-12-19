@@ -24,6 +24,7 @@ const en = {
     open: "to open",
     copy: "to copy the path or URL",
     reveal: "to go to it in the note",
+    folder: "to open its folder",
   },
   confirm: {
     title: "This file runs as a program",
@@ -67,6 +68,7 @@ const ja: Strings = {
     open: "で開く",
     copy: "でパスや URL をコピー",
     reveal: "でノートのその行へ",
+    folder: "で入っているフォルダを開く",
   },
   confirm: {
     title: "プログラムとして実行されるファイルです",

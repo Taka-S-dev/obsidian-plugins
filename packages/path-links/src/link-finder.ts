@@ -1,10 +1,11 @@
 import { type App, setIcon, SuggestModal } from "obsidian";
 import type { Strings } from "./i18n.ts";
 import { findLinks, linkKey, linkTitle, type FoundLink, type LinkedNote } from "./note-links.ts";
+import { mostUsed, type LinkUses } from "./usage.ts";
 
 /**
- * One row: a note, which opens the note; a link, listed under its note; or a link opened lately,
- * at the top with its note named under it.
+ * One row: a note, which opens the note; a link, listed under its note; or a link in frequent
+ * use, at the top with its note named under it.
  */
 type Row = { kind: "note"; note: LinkedNote } | ({ kind: "link"; recent: boolean } & FoundLink);
 
@@ -13,6 +14,8 @@ export interface FinderActions {
   copy(found: FoundLink): void;
   /** Opens the note at the link's line. */
   reveal(found: FoundLink): void;
+  /** Opens the folder a file link is in, with the file picked. */
+  showInFolder(found: FoundLink): void;
   openNote(note: LinkedNote): void;
 }
 
@@ -21,14 +24,14 @@ const RECENT_SHOWN = 5;
 /**
  * Like the quick switcher, but for the links in notes: typing a note's name lists the note with
  * its links under it. Enter on a link opens it without opening the note; on the note, the note.
- * With nothing typed, the links opened lately come first.
+ * The links opened most often and most lately among those found come first.
  */
 export class LinkFinder extends SuggestModal<Row> {
   constructor(
     app: App,
     private s: Strings,
     private notes: LinkedNote[],
-    private recent: string[],
+    private uses: LinkUses,
     private actions: FinderActions,
   ) {
     super(app);
@@ -39,10 +42,11 @@ export class LinkFinder extends SuggestModal<Row> {
       { command: "↑↓ ctrl n/p ctrl j/k", purpose: s.finder.move },
       { command: "↵", purpose: s.finder.open },
       { command: "shift ↵", purpose: s.finder.copy },
+      { command: "ctrl ↵", purpose: s.finder.folder },
       { command: "alt ↵", purpose: s.finder.reveal },
     ]);
     // The other keys act on the row picked, then close, as Enter does. On a note, both open it.
-    const on = (mod: "Shift" | "Alt", act: (found: FoundLink) => void) =>
+    const on = (mod: "Shift" | "Alt" | "Mod", act: (found: FoundLink) => void) =>
       this.scope.register([mod], "Enter", (e) => {
         const row = this.selected();
         if (!row || e.isComposing) return;
@@ -54,6 +58,8 @@ export class LinkFinder extends SuggestModal<Row> {
       });
     on("Shift", (found) => this.actions.copy(found));
     on("Alt", (found) => this.actions.reveal(found));
+    // A web link has no folder, so it opens as Enter would.
+    on("Mod", (found) => (found.link.kind === "file" ? this.actions.showInFolder(found) : this.actions.open(found)));
     // Ctrl+J down and Ctrl+K up, as in Vim; Obsidian's list already takes Ctrl+N and Ctrl+P. Only
     // while the box is open: the link shortcut keeps Ctrl+K everywhere else. Keys are matched in
     // capitals.
@@ -70,10 +76,10 @@ export class LinkFinder extends SuggestModal<Row> {
   getSuggestions(query: string): Row[] {
     const rows: Row[] = [];
     const found = findLinks(this.notes, query);
-    if (query.trim() === "") {
-      const byKey = new Map(found.map((f) => [linkKey(f.link), f]));
-      for (const f of this.recent.flatMap((k) => byKey.get(k) ?? []).slice(0, RECENT_SHOWN)) rows.push({ kind: "link", recent: true, ...f });
-    }
+    // The same link can be in several notes; the first found stands for it.
+    const byKey = new Map<string, FoundLink>();
+    for (const f of found) if (!byKey.has(linkKey(f.link))) byKey.set(linkKey(f.link), f);
+    for (const key of mostUsed([...byKey.keys()], this.uses, Date.now()).slice(0, RECENT_SHOWN)) rows.push({ kind: "link", recent: true, ...byKey.get(key)! });
     // Each note once, before its links.
     let last: LinkedNote | null = null;
     for (const f of found) {
