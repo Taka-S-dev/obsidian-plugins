@@ -81,7 +81,7 @@ th.is-filtered .sheet-view-menu-icon {
   opacity: 1;
 }
 
-.sheet-view-table tbody tr:hover td {
+.sheet-view:not(.is-dragging) .sheet-view-table tbody tr:hover td:not(.is-selected) {
   background: var(--background-modifier-hover);
 }
 

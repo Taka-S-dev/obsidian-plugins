@@ -419,6 +419,8 @@ export class Grid {
     if (this.editing) void this.commit(0, 0, true);
     this.select(cell.r, cell.c, evt.shiftKey, false);
     this.dragging = true;
+    // The row under the pointer is not marked while a drag selects, so only the range shows.
+    this.host.root.addClass("is-dragging");
     // A link in the cell still opens on click; anything else keeps the focus on the grid.
     if (!(evt.target as HTMLElement).closest("a")) evt.preventDefault();
     this.focusGrid();
@@ -469,6 +471,7 @@ export class Grid {
   }
 
   private endDrag(): void {
+    this.host.root.removeClass("is-dragging");
     this.dragging = false;
     this.dragPoint = null;
     if (this.dragFrame) this.host.root.win.cancelAnimationFrame(this.dragFrame);
