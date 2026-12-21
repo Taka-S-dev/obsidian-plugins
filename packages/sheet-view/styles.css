@@ -1,6 +1,9 @@
 .sheet-view {
+  /* Fill the pane and scroll here, so the horizontal scrollbar stays at its bottom and the
+     header row stays on top, rather than both moving away with a long table. */
+  height: 100%;
   padding: 0 var(--size-4-2) var(--size-4-4);
-  overflow-x: auto;
+  overflow: auto;
 }
 
 .sheet-view-bar {

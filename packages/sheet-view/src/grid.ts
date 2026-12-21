@@ -220,6 +220,9 @@ export class Grid {
   /** The highlighted suggestion, or -1 when Enter should save the text as typed. */
   private active = -1;
   private dragging = false;
+  /** Where the pointer is while a drag selects cells, for scrolling when it nears an edge. */
+  private dragPoint: { x: number; y: number } | null = null;
+  private dragFrame = 0;
   private composing = false;
   /** Set when data arrives while a cell is being edited; drawn once the edit ends. */
   private renderPending = false;
@@ -251,7 +254,8 @@ export class Grid {
     host.registerDomEvent(root, "mousedown", (evt) => this.onMouseDown(evt));
     host.registerDomEvent(root, "mouseover", (evt) => this.onMouseOver(evt));
     host.registerDomEvent(root, "dblclick", (evt) => this.onDoubleClick(evt));
-    host.registerDomEvent(root.doc, "mouseup", () => (this.dragging = false));
+    host.registerDomEvent(root.doc, "mousemove", (evt) => this.onDragMove(evt));
+    host.registerDomEvent(root.doc, "mouseup", () => this.endDrag());
     // Undo and redo also work with the focus elsewhere in the base (a header, the toolbar), not
     // only on a cell, except in a text field, where the keys undo typing.
     const leafEl = (root.closest(".workspace-leaf-content") as HTMLElement | null) ?? root;
@@ -309,6 +313,7 @@ export class Grid {
 
   /** Called when the view closes. */
   unload(): void {
+    this.endDrag();
     this.popScope();
   }
 
@@ -423,6 +428,51 @@ export class Grid {
     if (!this.dragging || this.editing) return;
     const cell = this.cellOf(evt.target);
     if (cell && (cell.r !== this.focus.r || cell.c !== this.focus.c)) this.select(cell.r, cell.c, true, false);
+  }
+
+  private onDragMove(evt: MouseEvent): void {
+    if (!this.dragging || this.editing) return;
+    this.dragPoint = { x: evt.clientX, y: evt.clientY };
+    if (!this.dragFrame) this.dragStep();
+  }
+
+  /**
+   * While a drag holds the pointer near or past an edge of the table, scrolls toward it, faster
+   * the farther out the pointer is, and stretches the selection to the cell that comes into view.
+   */
+  private dragStep(): void {
+    this.dragFrame = 0;
+    const p = this.dragPoint;
+    if (!this.dragging || this.editing || !p) return;
+    const root = this.host.root;
+    const box = root.getBoundingClientRect();
+    const head = root.querySelector("thead")?.getBoundingClientRect().height ?? 0;
+    const left = box.left + root.clientLeft;
+    const top = box.top + root.clientTop + head;
+    const right = left + root.clientWidth;
+    const bottom = box.top + root.clientTop + root.clientHeight;
+    const before = { x: root.scrollLeft, y: root.scrollTop };
+    root.scrollLeft += speed(p.x - left, right - p.x);
+    root.scrollTop += speed(p.y - top, bottom - p.y);
+    const moved = root.scrollLeft !== before.x || root.scrollTop !== before.y;
+    // Past the last row or column, the selection stops at it, as in a spreadsheet.
+    const cell = this.cellNear(Math.min(Math.max(p.x, left), right - 1), Math.min(Math.max(p.y, top), bottom - 1));
+    if (cell && (cell.r !== this.focus.r || cell.c !== this.focus.c)) this.select(cell.r, cell.c, true, false);
+    if (moved) this.dragFrame = root.win.requestAnimationFrame(() => this.dragStep());
+  }
+
+  /** The cell at a point, or the one nearest to it in each direction when the point is off the cells. */
+  private cellNear(x: number, y: number): { r: number; c: number } | null {
+    const row = nearest(Array.from(this.host.root.querySelectorAll<HTMLElement>("tbody tr")), y, "bottom");
+    const td = row && nearest(Array.from(row.querySelectorAll<HTMLElement>("td[data-c]")), x, "right");
+    return td ? this.cellOf(td) : null;
+  }
+
+  private endDrag(): void {
+    this.dragging = false;
+    this.dragPoint = null;
+    if (this.dragFrame) this.host.root.win.cancelAnimationFrame(this.dragFrame);
+    this.dragFrame = 0;
   }
 
   private onDoubleClick(evt: MouseEvent): void {
@@ -877,4 +927,19 @@ export class Grid {
       this.paint(false);
     });
   }
+}
+
+/** Pixels to scroll per frame for a pointer this far inside each edge (negative when past it). */
+function speed(fromStart: number, fromEnd: number): number {
+  const zone = 24;
+  if (fromStart < zone) return -Math.min(zone - fromStart, 240) / 4;
+  if (fromEnd < zone) return Math.min(zone - fromEnd, 240) / 4;
+  return 0;
+}
+
+/** The element spanning a coordinate, or the first or last one when it lies before or after them all. */
+function nearest(els: HTMLElement[], at: number, end: "bottom" | "right"): HTMLElement | null {
+  if (!els.length) return null;
+  for (const el of els) if (at < el.getBoundingClientRect()[end]) return el;
+  return els[els.length - 1];
 }
