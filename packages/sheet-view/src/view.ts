@@ -55,6 +55,8 @@ export class SheetView extends BasesView {
   /** Cell values by entry and property, rebuilt on each render because entries are recreated on update. */
   private cache = new Map<BasesEntry, Map<string, string[]>>();
   private popover: { el: HTMLElement; close: () => void } | null = null;
+  /** Data changed while a header menu was open; drawn when the menu closes. */
+  private renderPending = false;
   /**
    * A sort chosen from a header through config.set (the fallback in chooseSort). getSort() keeps
    * the old sort until the base is reloaded, so the chosen one is used while getSort() still
@@ -93,10 +95,14 @@ export class SheetView extends BasesView {
 
   onDataUpdated(): void {
     if (this.grid.isEditing) this.grid.deferRender();
+    // A sort or filter chosen from a menu is saved by Bases about two seconds later, and that
+    // save comes back here. Drawing then would close a menu opened in the meantime.
+    else if (this.popover) this.renderPending = true;
     else this.render();
   }
 
   onunload(): void {
+    this.renderPending = false;
     this.closePopover();
     this.grid.unload();
   }
@@ -162,6 +168,7 @@ export class SheetView extends BasesView {
   }
 
   private render(): void {
+    this.renderPending = false;
     this.closePopover();
     this.cache = new Map();
     this.content.empty();
@@ -270,15 +277,18 @@ export class SheetView extends BasesView {
   private closePopover(): void {
     this.popover?.close();
     this.popover = null;
+    if (this.renderPending) this.render();
   }
 
   /** The spreadsheet-style menu under a column header. */
   private openPopover(prop: BasesPropertyId, name: string, anchor: HTMLElement): void {
-    const wasOpen = this.popover?.el.dataset.prop === prop;
-    this.closePopover();
-    if (wasOpen) return;
+    if (this.popover?.el.dataset.prop === prop) return this.closePopover();
+    // Another column's menu: close it without drawing, which would replace the anchor.
+    this.popover?.close();
+    this.popover = null;
     const s = this.s;
     const doc = anchor.doc;
+    const win = doc.defaultView ?? window;
     const filters = this.filters;
     // Like a spreadsheet, the list offers the values left by the other columns' filters.
     const rows = this.data.data.filter((e) => passes((p) => this.cellValues(e, p), filters, prop));
@@ -411,14 +421,21 @@ export class SheetView extends BasesView {
       else if (evt.key === "Enter" && evt.target === condText) applyCondition();
     };
     const onDown = (evt: MouseEvent) => {
-      if (!el.contains(evt.target as Node) && !anchor.contains(evt.target as Node)) this.closePopover();
+      if (el.contains(evt.target as Node) || anchor.contains(evt.target as Node)) return;
+      // Draw only after this click is handled, so it still lands on the cell or link it was
+      // aimed at. A menu opened by the click keeps the drawing waiting.
+      const pending = this.renderPending;
+      this.renderPending = false;
+      this.closePopover();
+      if (!pending) return;
+      const later = () => win.setTimeout(() => (this.popover ? (this.renderPending = true) : this.render()));
+      doc.addEventListener("mouseup", later, { once: true, capture: true });
     };
     doc.addEventListener("keydown", onKey, true);
     doc.addEventListener("mousedown", onDown, true);
 
     // Below the header, kept inside the window.
     const rect = anchor.getBoundingClientRect();
-    const win = doc.defaultView ?? window;
     el.style.top = `${rect.bottom + 2}px`;
     el.style.left = `${Math.max(4, Math.min(rect.left, win.innerWidth - el.offsetWidth - 4))}px`;
     search.focus();
