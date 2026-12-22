@@ -935,8 +935,11 @@ export class Grid {
 /** Pixels to scroll per frame for a pointer this far inside each edge (negative when past it). */
 function speed(fromStart: number, fromEnd: number): number {
   const zone = 24;
-  if (fromStart < zone) return -Math.min(zone - fromStart, 240) / 4;
-  if (fromEnd < zone) return Math.min(zone - fromEnd, 240) / 4;
+  // At least a whole pixel: a smaller step is rounded away, the table does not move, and the
+  // drag would stop scrolling while the pointer rests near the edge.
+  const step = (depth: number) => Math.max(1, Math.round(Math.min(depth, 240) / 4));
+  if (fromStart < zone) return -step(zone - fromStart);
+  if (fromEnd < zone) return step(zone - fromEnd);
   return 0;
 }
 
