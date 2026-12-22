@@ -62,6 +62,8 @@ const en = {
   writeFailed: (n: number) => `Could not write ${n} notes; see the developer console.`,
   cmdUndo: "Undo the last edit in a sheet",
   cmdRedo: "Redo the last undone edit in a sheet",
+  selectionStats: (count: number, sum: string | null, average: string | null) =>
+    [average !== null && `Average: ${average}`, `Count: ${count}`, sum !== null && `Sum: ${sum}`].filter(Boolean).join("   "),
 };
 
 export type Strings = typeof en;
@@ -122,6 +124,8 @@ const ja: Strings = {
   writeFailed: (n) => `${n} 件のノートに書き込めませんでした。詳しくは開発者コンソールを見てください。`,
   cmdUndo: "シートの変更を取り消す",
   cmdRedo: "シートで取り消した変更をやり直す",
+  selectionStats: (count, sum, average) =>
+    [average !== null && `平均: ${average}`, `データの個数: ${count}`, sum !== null && `合計: ${sum}`].filter(Boolean).join("　"),
 };
 
 export const STRINGS = { en, ja };

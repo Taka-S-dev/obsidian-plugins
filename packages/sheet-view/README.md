@@ -59,6 +59,7 @@ Note properties are edited the way a spreadsheet's cells are.
 - Editing the note name column renames the note, and links follow. Names change one cell at a time, never by paste or delete. File information and formula columns cannot be edited.
 - Changing 10 or more cells at once asks first. The undo history is kept by this plugin across views, until Obsidian closes. Ctrl+Z and Ctrl+Y work with the focus anywhere in the base view except a text field, and the commands "Undo the last edit in a sheet" and "Redo the last undone edit in a sheet" do the same from anywhere.
 - F2 renames the open file in Obsidian; while the table has focus it edits the cell instead.
+- With two or more cells selected, the status bar shows their average, count and sum, as in a spreadsheet. The count is the cells that are not empty; the sum and average use the cells that hold a single number.
 
 ## Replacing a value
 

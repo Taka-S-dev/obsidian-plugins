@@ -3,6 +3,9 @@ import { chosenValues, compareValues, distinctValues, EMPTY, isCondition, isFilt
 import { FILE_NAME, Grid, type History } from "./grid.ts";
 import type { Strings } from "./i18n.ts";
 import { OPEN_IN_KEY, targetFor, type SidePane } from "./open.ts";
+import { formatNumber, summarize } from "./stats.ts";
+import type { SelectionStatus } from "./status.ts";
+import type { Range } from "./edit.ts";
 
 export const VIEW_TYPE = "sheet-view";
 /** Key in the view's entry of the .base file that holds the column filters. */
@@ -49,6 +52,7 @@ export class SheetView extends BasesView {
   private readonly s: Strings;
   private readonly grid: Grid;
   private readonly sidePane: SidePane;
+  private readonly status: SelectionStatus;
   /** The visible rows top to bottom, and their cells, as last drawn. */
   private rowEntries: BasesEntry[] = [];
   private cells: HTMLElement[][] = [];
@@ -64,10 +68,11 @@ export class SheetView extends BasesView {
    */
   private chosenSort: { sort: BasesSortConfig[]; before: string } | null = null;
 
-  constructor(controller: QueryController, containerEl: HTMLElement, strings: Strings, history: History, sidePane: SidePane) {
+  constructor(controller: QueryController, containerEl: HTMLElement, strings: Strings, history: History, sidePane: SidePane, status: SelectionStatus) {
     super(controller);
     this.s = strings;
     this.sidePane = sidePane;
+    this.status = status;
     this.root = containerEl.createDiv({ cls: "sheet-view" });
     this.content = this.root.createDiv();
     // eslint-disable-next-line @typescript-eslint/no-this-alias
@@ -86,6 +91,7 @@ export class SheetView extends BasesView {
         },
         suggestFrom: () => (view.config.get(SUGGEST_KEY) === "vault" ? null : view.data.data.map((e) => e.file)),
         render: () => view.render(),
+        selectionChanged: (range) => view.showStats(range),
         registerDomEvent: this.registerDomEvent.bind(this) as never,
       },
       history,
@@ -105,6 +111,25 @@ export class SheetView extends BasesView {
     this.renderPending = false;
     this.closePopover();
     this.grid.unload();
+    this.status.set(this.root, null);
+  }
+
+  /** Count, and sum and average when numbers are among them, of two or more selected cells. */
+  private showStats(range: Range | null): void {
+    const cols = this.columns();
+    if (!range || (range.r0 === range.r1 && range.c0 === range.c1)) return this.status.set(this.root, null);
+    const cells: string[][] = [];
+    for (let r = range.r0; r <= range.r1; r++) {
+      const entry = this.rowEntries[r];
+      if (!entry) continue;
+      for (let c = range.c0; c <= range.c1; c++) {
+        const prop = cols[c];
+        if (prop) cells.push(this.cellValues(entry, prop));
+      }
+    }
+    const sum = summarize(cells);
+    const n = sum.numbers;
+    this.status.set(this.root, this.s.selectionStats(sum.count, n ? formatNumber(sum.sum) : null, n ? formatNumber(sum.sum / n) : null));
   }
 
   private get filters(): ColumnFilters {

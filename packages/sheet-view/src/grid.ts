@@ -186,6 +186,8 @@ export interface GridHost {
   /** The notes whose values are suggested, or null for every note in the vault. */
   suggestFrom(): TFile[] | null;
   render(): void;
+  /** The selected range after each change, or null when nothing is selected. */
+  selectionChanged(range: Range | null): void;
   registerDomEvent<K extends keyof HTMLElementEventMap>(el: HTMLElement, type: K, cb: (evt: HTMLElementEventMap[K]) => unknown): void;
   registerDomEvent<K extends keyof DocumentEventMap>(el: Document, type: K, cb: (evt: DocumentEventMap[K]) => unknown): void;
 }
@@ -375,8 +377,12 @@ export class Grid {
     const root = this.host.root;
     root.querySelectorAll(".is-selected, .is-active").forEach((el) => el.removeClass("is-selected", "is-active"));
     const { rows, cols } = this.size();
-    if (!this.hasSelection || !rows || !cols) return this.placeInput(null);
+    if (!this.hasSelection || !rows || !cols) {
+      this.host.selectionChanged(null);
+      return this.placeInput(null);
+    }
     const g = this.range();
+    this.host.selectionChanged(g);
     for (let r = g.r0; r <= g.r1; r++) for (let c = g.c0; c <= g.c1; c++) this.host.cellEl(r, c)?.addClass("is-selected");
     const active = this.host.cellEl(this.focus.r, this.focus.c);
     active?.addClass("is-active");
