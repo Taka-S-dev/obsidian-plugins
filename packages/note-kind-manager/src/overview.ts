@@ -1,4 +1,4 @@
-import { FuzzySuggestModal, ItemView, Keymap, setIcon, TFile, type App, type ViewStateResult, type WorkspaceLeaf } from "obsidian";
+import { FuzzySuggestModal, ItemView, Keymap, setIcon, TFile, type App, type HoverPopover, type ViewStateResult, type WorkspaceLeaf } from "obsidian";
 import type { Strings } from "./i18n.ts";
 import { SidePane, targetFor } from "./open.ts";
 import { zoomOnCtrlWheel } from "./font-zoom.ts";
@@ -51,6 +51,8 @@ class NoteList extends FuzzySuggestModal<TFile> {
  * of another kind. Drawn again when notes or templates change, while it is open.
  */
 export class OverviewView extends ItemView {
+  /** Where a note preview opened from a link in the overview attaches. */
+  hoverPopover: HoverPopover | null = null;
   private timer: number | null = null;
   /** Kinds (by template) whose note list is folded, and the text each list is searched with. */
   private folded = new Set<string>();
@@ -163,6 +165,10 @@ export class OverviewView extends ItemView {
         link.addEventListener("click", (evt) => {
           evt.preventDefault();
           this.openNote(file, false, evt);
+        });
+        // Page preview shows the note, with Ctrl held unless its settings say otherwise.
+        link.addEventListener("mouseover", (evt) => {
+          this.app.workspace.trigger("hover-link", { event: evt, source: OVERVIEW_TYPE, hoverParent: this, targetEl: link, linktext: file.path, sourcePath: "" });
         });
         const left = tr.createEl("td");
         if (blank.length) left.createSpan({ cls: "note-kind-manager-unfilled", text: String(blank.length), attr: { "aria-label": blank.join(", ") } });

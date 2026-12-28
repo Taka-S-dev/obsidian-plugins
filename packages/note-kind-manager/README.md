@@ -31,6 +31,7 @@ The ribbon icon, or the command **Open the property overview**, shows each kind 
 - **Bases**: the bases whose filters name the kind by its property and value (such as fileClass == "knowledge"), each opening on a click. With none, **Make a base** makes one listing the kind's notes in a table with the template's properties as columns, and opens it. It goes in the setting **Folder for new bases** (empty: the kind's folder, or the vault's top).
 - **Template** opens the template and **New note** a new note in the kind's folder. Notes open in another tab, leaving the overview where it is.
 - While it is open, it is drawn again when notes or templates change.
+- Hovering over a note's name with Ctrl held previews the note, as elsewhere in Obsidian. The need for Ctrl can be turned off for **Properties** in the Page preview settings.
 - Its text is the size of a note's text. With **Quick font size adjustment** on in Obsidian's appearance settings, Ctrl+scroll over it changes the size, as it does over a note.
 
 ## Adding a template's properties to its notes

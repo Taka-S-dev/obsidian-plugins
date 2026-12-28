@@ -55,6 +55,8 @@ export default class NoteKindManager extends Plugin {
           registerKind: (v) => this.registerKind(v),
         }),
     );
+    // Listed in the page preview settings, where the need for Ctrl can be turned off as elsewhere.
+    this.registerHoverLinkSource(OVERVIEW_TYPE, { display: this.s.overview.title, defaultMod: true });
     this.addRibbonIcon("list-checks", this.s.overview.open, () => void this.openOverview());
     this.addCommand({ id: "overview", name: this.s.overview.open, callback: () => void this.openOverview() });
 
