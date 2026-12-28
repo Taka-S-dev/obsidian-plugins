@@ -1,6 +1,7 @@
 import { FuzzySuggestModal, ItemView, Keymap, setIcon, TFile, type App, type ViewStateResult, type WorkspaceLeaf } from "obsidian";
 import type { Strings } from "./i18n.ts";
 import { SidePane, targetFor } from "./open.ts";
+import { zoomOnCtrlWheel } from "./font-zoom.ts";
 import { compare, fieldStats, isBlank, kindOfPath, type Field, type NoteKind } from "./kinds.ts";
 
 export const OVERVIEW_TYPE = "note-kind-manager-overview";
@@ -86,6 +87,7 @@ export class OverviewView extends ItemView {
   }
 
   async onOpen(): Promise<void> {
+    zoomOnCtrlWheel(this.app, (cb) => this.registerDomEvent(this.contentEl, "wheel", cb, { passive: true }));
     this.registerEvent(this.app.metadataCache.on("changed", () => this.redrawSoon()));
     this.registerEvent(this.app.vault.on("delete", () => this.redrawSoon()));
     this.registerEvent(this.app.vault.on("rename", () => this.redrawSoon()));

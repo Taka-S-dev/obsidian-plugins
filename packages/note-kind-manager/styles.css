@@ -117,6 +117,14 @@ input.note-kind-manager-chip-input {
 }
 
 .note-kind-manager-overview {
+  /* Sized from the note text size, so Ctrl+scroll (quick font size adjustment) scales the
+     view as it scales a note. Table text is the size of a note's text; the rest keeps Obsidian's
+     proportions to it. */
+  --font-ui-smaller: calc(var(--font-text-size) * 12 / 13);
+  --font-ui-small: var(--font-text-size);
+  --font-ui-medium: calc(var(--font-text-size) * 15 / 13);
+  --font-ui-large: calc(var(--font-text-size) * 20 / 13);
+  font-size: var(--font-ui-medium);
   padding: var(--size-4-4);
 }
 
