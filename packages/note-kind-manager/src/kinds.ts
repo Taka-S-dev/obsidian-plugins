@@ -172,6 +172,13 @@ export function isBlank(v: unknown): boolean {
   return v === null || v === undefined || (typeof v === "string" && v.trim() === "") || (Array.isArray(v) && v.length === 0);
 }
 
+/** A note's aliases from its front matter: a list, or one comma-separated text, under aliases or alias. */
+export function aliasesOf(fm: Record<string, unknown>): string[] {
+  const v = fm.aliases ?? fm.alias;
+  const items = Array.isArray(v) ? v : typeof v === "string" ? v.split(",") : [];
+  return items.filter((a): a is string | number => typeof a === "string" || typeof a === "number").map((a) => String(a).trim()).filter(Boolean);
+}
+
 /** For each of a kind's fields, how many of its notes have a value, have it empty, or lack it. */
 export function fieldStats(fields: readonly Field[], notes: readonly Record<string, unknown>[]): FieldStat[] {
   return fields.map((f) => {

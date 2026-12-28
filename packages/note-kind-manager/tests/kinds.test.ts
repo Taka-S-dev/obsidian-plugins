@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cleanPath, compare, fieldStats, fieldsOf, frontmatterOf, isBlank, kindOfNote, kindOfPath, kindValue, loadSettings, unregisteredValues, baseUsesKind, baseForKind } from "../src/kinds.ts";
+import { aliasesOf, cleanPath, compare, fieldStats, fieldsOf, frontmatterOf, isBlank, kindOfNote, kindOfPath, kindValue, loadSettings, unregisteredValues, baseUsesKind, baseForKind } from "../src/kinds.ts";
 
 const kinds = [
   { name: "Pantry", folder: "pantry", template: "templates/Pantry.md" },
@@ -149,4 +149,12 @@ test("baseForKind writes a table of the kind's notes and properties", () => {
     ].join("\n"),
   );
   assert.ok(baseUsesKind(text, "fileClass", "pantry"));
+});
+
+test("aliasesOf reads a list, a comma-separated text and the old alias key", () => {
+  assert.deepEqual(aliasesOf({ aliases: ["Soup", " stew ", "", null, 3] }), ["Soup", "stew", "3"]);
+  assert.deepEqual(aliasesOf({ aliases: "soup, stew" }), ["soup", "stew"]);
+  assert.deepEqual(aliasesOf({ alias: "broth" }), ["broth"]);
+  assert.deepEqual(aliasesOf({}), []);
+  assert.deepEqual(aliasesOf({ aliases: null }), []);
 });

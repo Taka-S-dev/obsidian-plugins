@@ -2,7 +2,7 @@ import { FuzzySuggestModal, ItemView, Keymap, setIcon, TFile, type App, type Hov
 import type { Strings } from "./i18n.ts";
 import { SidePane, targetFor } from "./open.ts";
 import { zoomOnCtrlWheel } from "./font-zoom.ts";
-import { compare, fieldStats, isBlank, kindOfPath, type Field, type NoteKind } from "./kinds.ts";
+import { aliasesOf, compare, fieldStats, isBlank, kindOfPath, type Field, type NoteKind } from "./kinds.ts";
 
 export const OVERVIEW_TYPE = "note-kind-manager-overview";
 /** How long after the last change to notes the overview is drawn again. */
@@ -157,9 +157,9 @@ export class OverviewView extends ItemView {
 
     const editable = fields.filter((f) => !f.computed);
     const rows = notes
-      .map((file, i) => ({ file, blank: editable.filter((f) => isBlank(fms[i][f.key])).map((f) => f.key) }))
+      .map((file, i) => ({ file, aliases: aliasesOf(fms[i]), blank: editable.filter((f) => isBlank(fms[i][f.key])).map((f) => f.key) }))
       .sort((a, b) => b.file.stat.mtime - a.file.stat.mtime)
-      .map(({ file, blank }) => {
+      .map(({ file, aliases, blank }) => {
         const tr = table.createEl("tr");
         const link = tr.createEl("td").createEl("a", { cls: "internal-link", text: file.basename, attr: { href: file.path } });
         link.addEventListener("click", (evt) => {
@@ -178,7 +178,8 @@ export class OverviewView extends ItemView {
         const b = op.createEl("button", { cls: "note-kind-manager-small clickable-icon", attr: { "aria-label": this.host.s.command } });
         setIcon(b, "pencil");
         b.addEventListener("click", (evt) => this.openNote(file, true, evt));
-        return { tr, name: file.basename.toLowerCase() };
+        // One name per line, so a search never matches across the end of one and the start of the next.
+        return { tr, name: [file.basename, ...aliases].join("\n").toLowerCase() };
       });
 
     const apply = () => {
