@@ -4,6 +4,7 @@ import { FILE_NAME, Grid, type History } from "./grid.ts";
 import type { Strings } from "./i18n.ts";
 import { OPEN_IN_KEY, targetFor, type SidePane } from "./open.ts";
 import { formatNumber, summarize } from "./stats.ts";
+import { zoomOnCtrlWheel } from "./font-zoom.ts";
 import type { SelectionStatus } from "./status.ts";
 import type { Range } from "./edit.ts";
 
@@ -75,6 +76,7 @@ export class SheetView extends BasesView {
     this.status = status;
     this.root = containerEl.createDiv({ cls: "sheet-view" });
     this.content = this.root.createDiv();
+    zoomOnCtrlWheel(this.app, (cb) => this.registerDomEvent(this.root, "wheel", cb, { passive: true }));
     // eslint-disable-next-line @typescript-eslint/no-this-alias
     const view = this;
     this.grid = new Grid(

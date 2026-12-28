@@ -60,6 +60,7 @@ Note properties are edited the way a spreadsheet's cells are.
 - Changing 10 or more cells at once asks first. The undo history is kept by this plugin across views, until Obsidian closes. Ctrl+Z and Ctrl+Y work with the focus anywhere in the base view except a text field, and the commands "Undo the last edit in a sheet" and "Redo the last undone edit in a sheet" do the same from anywhere.
 - F2 renames the open file in Obsidian; while the table has focus it edits the cell instead.
 - With two or more cells selected, the status bar shows their average, count and sum, as in a spreadsheet. The count is the cells that are not empty; the sum and average use the cells that hold a single number.
+- The table's text is the size of a note's text. With **Quick font size adjustment** on in Obsidian's appearance settings, Ctrl+scroll over the table changes it, as it does over a note.
 
 ## Replacing a value
 
