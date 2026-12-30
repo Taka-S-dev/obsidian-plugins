@@ -466,9 +466,14 @@ export class TerminalView extends ItemView {
     this.updateBar();
   }
 
-  /** The row shows while it has something in it, and takes no room otherwise. */
+  /**
+   * The row shows while it has something in it, and takes no room otherwise. The assistants alone
+   * do not bring it up: a connection lasts as long as the program, so the row would take its height
+   * from the terminal all along. The tab's menu names them instead, and the tab carries a mark while
+   * an edit waits for approval.
+   */
   private updateBar(): void {
-    const shown = [this.switcherEl, this.assistantsEl, this.changesButton].some((el) => el && !el.hasClass("is-hidden"));
+    const shown = [this.switcherEl, this.changesButton].some((el) => el && !el.hasClass("is-hidden"));
     this.barEl?.toggleClass("is-hidden", !shown);
   }
 
@@ -659,6 +664,15 @@ export class TerminalView extends ItemView {
     super.onPaneMenu(menu, source);
     const { s, settings } = this.ctx;
     this.addTerminalList(menu);
+    const { names, note, waiting } = this.ctx.assistants();
+    if (names.length > 0) {
+      const lines = [s.assistants.connected(names.join(", "))];
+      if (waiting > 0) lines.push(s.assistants.waitingShort(waiting));
+      if (note) lines.push(s.assistants.sharing(note));
+      for (const line of lines) {
+        menu.addItem((item) => item.setSection("terminal-pane-assistants").setTitle(line).setIcon("plug-zap").setIsLabel(true));
+      }
+    }
     const session = this.current;
     if (session) {
       menu.addItem(item => item.setSection("terminal-pane").setTitle(s.tabs.rename).setIcon("pencil")
