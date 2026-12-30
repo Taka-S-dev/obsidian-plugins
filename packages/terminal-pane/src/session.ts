@@ -357,6 +357,15 @@ export class TerminalSession {
     this.scheduleFit();
   }
 
+  /**
+   * Takes the pane's colors again if its background changed: the sidebars, the main area and
+   * popouts can each have their own, and a terminal keeps the ones it was opened with.
+   */
+  matchPane(): void {
+    const theme = themeFor(this.el.parentElement ?? this.el);
+    if (theme.background !== this.term.options.theme?.background) this.term.options.theme = theme;
+  }
+
   /** After a web font loads: glyphs drawn with a fallback font would otherwise stay cached. */
   fontsChanged(): void {
     this.term.clearTextureAtlas();

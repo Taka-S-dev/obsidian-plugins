@@ -597,6 +597,7 @@ export class TerminalView extends ItemView {
     this.renderSwitcher();
     this.reserveStatusBar();
     this.taskbarBadge.update(this.contentEl);
+    for (const session of this.sessions) session.matchPane();
     this.current?.scheduleFit();
   }
 

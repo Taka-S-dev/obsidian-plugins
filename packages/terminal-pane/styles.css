@@ -130,6 +130,11 @@
   padding: 4px 0 4px 8px;
 }
 
+/* xterm.css paints this black, which showed as a frame in the padding and below the last row. */
+.terminal-pane-host .xterm .xterm-viewport {
+  background-color: transparent;
+}
+
 .terminal-pane-host.is-hidden {
   display: none;
 }
