@@ -19,7 +19,7 @@ import { PtyProcess } from "./pty-process.ts";
 import { findLinkCandidates, type LinkCandidate } from "./vault-links.ts";
 import type { Profile, Settings } from "./settings.ts";
 import { fontFor, themeFor } from "./theme.ts";
-import { glyphCanvases } from "./xterm-internals.ts";
+import { followWindow, glyphCanvases } from "./xterm-internals.ts";
 import { integratePowerShell, READLINE_PREFIX } from "./powershell.ts";
 
 /** Glyph canvases already watched for loss; terminals sharing an atlas share its canvases. */
@@ -386,6 +386,7 @@ export class TerminalSession {
     if (this.el.ownerDocument !== document && this.webgl) this.dropRenderer();
     const win = this.el.ownerDocument.defaultView;
     if (!win || this.disposed) return;
+    followWindow(this.term, this.el);
     // The main window's frames pause when it is minimized, even while a popout is visible.
     // Cancel a queued fit on the old window when the pane moves between documents.
     if (this.frame && this.frameWindow !== win) {
