@@ -1,14 +1,20 @@
-// A small terminal badge on Windows popouts, leaving Obsidian's main icon intact.
+// Popouts with a terminal on the Windows taskbar: a button of their own, with a small terminal badge.
+// Windows puts the windows of one app under one button, which would also show the badge as Obsidian's.
 interface NativeWindow {
   id: number;
   isDestroyed(): boolean;
   setOverlayIcon(image: unknown, description: string): void;
+  setAppDetails(options: { appId: string }): void;
 }
 
 interface Electron {
   nativeImage: { createFromBitmap(data: Buffer, size: { width: number; height: number }): unknown };
   remote?: { getCurrentWindow(): NativeWindow };
 }
+
+/** What the taskbar groups windows by: Obsidian's own id, and the one for windows with a terminal. */
+const OBSIDIAN_ID = "md.obsidian";
+const TERMINAL_ID = "md.obsidian.terminal-pane";
 
 const owners = new Map<number, Set<TaskbarBadge>>();
 
@@ -40,6 +46,8 @@ export class TaskbarBadge {
       if (target?.id === this.target?.id) return;
       this.dispose();
       if (!target || !electron) return;
+      // Split first: a badge set while the windows share a button stays on Obsidian's after the split.
+      target.setAppDetails({ appId: TERMINAL_ID });
       target.setOverlayIcon(electron.nativeImage.createFromBitmap(terminalBadge(), { width: 16, height: 16 }), "Terminal Pane");
       this.target = target;
       const set = owners.get(target.id) ?? new Set<TaskbarBadge>();
@@ -59,7 +67,9 @@ export class TaskbarBadge {
     if (set?.size) return;
     owners.delete(target.id);
     try {
-      if (!target.isDestroyed()) target.setOverlayIcon(null, "");
+      if (target.isDestroyed()) return;
+      target.setOverlayIcon(null, "");
+      target.setAppDetails({ appId: OBSIDIAN_ID });
     } catch { /* The popout may already have closed. */ }
   }
 }

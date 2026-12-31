@@ -26,6 +26,7 @@ Terminals use Obsidian's native tab bar.
 - Tabs show the running program's title. Use **Rename** or **Restart** in the context menu.
 - With two or more terminals in one place, right-clicking a terminal's tab lists them, numbered: pick one to switch to it, or its x to close it. This helps most in a sidebar, where tabs show only an icon and have no x. Turning on **Show the terminal switcher in the sidebar** also puts the terminal's name ("PowerShell 2/3"), that list and a **+** in a row above a terminal there.
 - Use Obsidian's standard controls to reorder, close, or move tabs. Closing a tab stops only its program.
+- A window with a terminal, other than the main one, has its own button on the Windows taskbar, marked with a small terminal badge, so it is one click away. It joins Obsidian's button again when its last terminal leaves.
 - In a terminal popout, **+** adds the default terminal. In the main window or a tab group containing notes or other views, it opens Obsidian's regular new tab.
 - Press Enter in an exited terminal to restart its program.
 
