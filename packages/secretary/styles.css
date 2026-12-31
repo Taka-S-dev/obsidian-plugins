@@ -511,14 +511,22 @@
 
 .secretary-agenda-day {
   display: grid;
-  grid-template-columns: 72px 1fr;
+  grid-template-columns: 84px 1fr;
   gap: var(--size-4-4);
   padding: var(--size-4-2) 0;
   border-bottom: var(--border-width) solid var(--background-modifier-border);
 }
 
+/* Free days between two dates: a thin line, its text in line with the items. */
+.secretary-agenda-gap {
+  padding: var(--size-2-1) 0 var(--size-2-1) calc(84px + var(--size-4-4));
+  border-bottom: var(--border-width) solid var(--background-modifier-border);
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+}
+
 .secretary-agenda-date {
-  text-align: center;
+  position: relative;
   line-height: 1.2;
 }
 
@@ -528,9 +536,12 @@
   font-variant-numeric: tabular-nums;
 }
 
-.secretary-agenda-weekday {
-  color: var(--text-muted);
+.secretary-agenda-weekday,
+.secretary-agenda-away {
   font-size: var(--font-ui-smaller);
+  font-weight: var(--font-normal);
+  opacity: 0.8;
+  white-space: pre;
 }
 
 .secretary-agenda-day.is-saturday .secretary-agenda-date {
@@ -553,11 +564,6 @@
 .secretary-agenda-daynum.is-short {
   font-size: 1.15em;
   padding-top: var(--size-2-2);
-}
-
-.secretary-agenda-day .secretary-agenda-weekday {
-  color: inherit;
-  opacity: 0.8;
 }
 
 .secretary-agenda-items .secretary-row {
@@ -671,10 +677,12 @@
   margin-top: var(--size-4-4);
 }
 
-/* Add a reminder on a day: under its date, shown while the day is hovered or the button focused. */
+/* Add a reminder on a day: beside its date, over the column so it takes no room of its own, shown
+   while the day is hovered or the button focused. */
 .secretary-agenda-add {
-  display: inline-flex;
-  margin-top: var(--size-2-2);
+  position: absolute;
+  top: 0;
+  inset-inline-end: 0;
   opacity: 0;
 }
 

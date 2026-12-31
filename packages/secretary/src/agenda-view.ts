@@ -76,8 +76,10 @@ export class AgendaView extends ItemView {
       for (const [d, items] of byDate) {
         const day = root.createDiv({ cls: "secretary-agenda-day is-overdue" });
         const date = day.createDiv({ cls: "secretary-agenda-date" });
-        date.createDiv({ cls: "secretary-agenda-daynum is-short", text: shortDate(d, today) });
-        date.createDiv({ cls: "secretary-agenda-weekday", text: t.weekdays[weekday(d)] });
+        const num = date.createDiv({ cls: "secretary-agenda-daynum is-short", text: `${Number(d.slice(5, 7))}/${Number(d.slice(8))}` });
+        num.createSpan({ cls: "secretary-agenda-weekday", text: t.weekdayMark(t.weekdays[weekday(d)]) });
+        // Another year goes under the date: before the month and day it would not fit the column.
+        if (d.slice(0, 4) !== today.slice(0, 4)) date.createDiv({ cls: "secretary-agenda-away", text: d.slice(0, 4) });
         const list = day.createDiv({ cls: "secretary-agenda-items" });
         for (const item of items) this.row(list, item, today, true);
       }
@@ -85,7 +87,12 @@ export class AgendaView extends ItemView {
     // Today always has its row, so it is clear where the list starts even on a free day.
     const days = plan.days[0]?.date === today ? plan.days : [{ date: today, items: [] }, ...plan.days];
     let week = "";
+    let previous = today;
     for (const d of days) {
+      // Days left out show as one thin line, however many, so the next date does not read as the day after.
+      const free = daysBetween(previous, d.date) - 1;
+      if (free > 0) root.createDiv({ cls: "secretary-agenda-gap", text: t.freeDays(free) });
+      previous = d.date;
       // Each week opens with its name and dates: "This week 11/23 – 11/29".
       if (weekOf(d.date) !== week) {
         week = weekOf(d.date);
@@ -101,9 +108,12 @@ export class AgendaView extends ItemView {
         cls: ["secretary-agenda-day", ...(d.date === today ? ["is-today"] : []), ...(wd === 0 ? ["is-sunday"] : wd === 6 ? ["is-saturday"] : [])],
       });
       const date = day.createDiv({ cls: "secretary-agenda-date" });
-      date.createDiv({ cls: "secretary-agenda-daynum", text: String(Number(d.date.slice(8))) });
-      const near = d.date === today ? t.todayTag : d.date === addDays(today, 1) ? t.tomorrowTag : "";
-      date.createDiv({ cls: "secretary-agenda-weekday", text: near ? `${t.weekdays[wd]} · ${near}` : t.weekdays[wd] });
+      const num = date.createDiv({ cls: "secretary-agenda-daynum", text: String(Number(d.date.slice(8))) });
+      num.createSpan({ cls: "secretary-agenda-weekday", text: t.weekdayMark(t.weekdays[wd]) });
+      // Free days are left out, so each date says how far off it is.
+      const ahead = daysBetween(today, d.date);
+      const away = ahead === 0 ? t.todayTag : ahead === 1 ? t.tomorrowTag : t.daysAhead(ahead);
+      date.createDiv({ cls: "secretary-agenda-away", text: away });
       // Shown on hover: a reminder on this day, with the date already filled in.
       const addHere = date.createDiv({ cls: "secretary-agenda-add clickable-icon", attr: { "aria-label": t.addOn(shortDate(d.date, today)), role: "button", tabindex: "0" } });
       setIcon(addHere, "plus");
