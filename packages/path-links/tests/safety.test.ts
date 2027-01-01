@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isInsideFolder, isLocalPath, isPlainPath, isRiskyFile, parseTrustedFolders } from "../src/safety.ts";
+import { isInsideFolder, isLocalPath, isPlainPath, isRiskyFile, parseTrustedFolders, pathKind } from "../src/safety.ts";
 
 test("programs, scripts, shortcuts and installers need confirmation", () => {
   for (const name of ["setup.exe", "run.BAT", "a.cmd", "x.ps1", "y.vbs", "z.js", "app.msi", "リンク.lnk", "site.url", "tweak.reg", "page.hta", "tool.jar", "cert.cer"]) {
@@ -54,4 +54,12 @@ test("the trusted folder list keeps local folders and sets the rest aside", () =
   assert.deepEqual(folders, ["C:\\tools", "D:\\bin"]);
   assert.deepEqual(rejected, ["\\\\server\\tools", "relative", "C:\\tools\\..\\Users"]);
   assert.deepEqual(parseTrustedFolders(""), { folders: [], rejected: [] });
+});
+
+test("the icon's kind comes from the name alone", () => {
+  assert.equal(pathKind("C:\\tools\\mixer.exe"), "program");
+  assert.equal(pathKind("C:\\tools\\mixer.exe - Shortcut.lnk"), "program");
+  assert.equal(pathKind("\\\\server\\share\\soup.xlsx"), "file");
+  assert.equal(pathKind("C:\\songs\\stew.mp3"), "file");
+  for (const folder of ["C:\\", "C:\\recipes", "C:\\recipes\\soup.old\\", "C:\\recipes\\.git", "C:\\recipes\\v1.2", "\\\\server\\share"]) assert.equal(pathKind(folder), "folder", folder);
 });

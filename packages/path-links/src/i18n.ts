@@ -19,7 +19,7 @@ const en = {
   finder: {
     placeholder: "Type a note's name or a link's text",
     empty: "No links found.",
-    recent: "Opened lately",
+    often: "Opened often",
     move: "to move",
     open: "to open",
     copy: "to copy",
@@ -67,7 +67,7 @@ const ja: Strings = {
   finder: {
     placeholder: "ノートの名前かリンクの文字で探す",
     empty: "リンクが見つかりません。",
-    recent: "最近開いたもの",
+    often: "よく開くもの",
     move: "で選ぶ",
     open: "で開く",
     copy: "でコピー",

@@ -25,6 +25,16 @@ function baseName(path: string): string {
   return parts[parts.length - 1] ?? "";
 }
 
+/**
+ * What a path seems to lead to, from its name alone, to pick an icon: the disk is not read, as a
+ * share may take seconds to answer. A name ending in a short extension counts as a file.
+ */
+export function pathKind(path: string): "program" | "file" | "folder" {
+  if (/[\\/]$/.test(path)) return "folder";
+  if (isRiskyFile(path)) return "program";
+  return /[^.]\.(?=[a-z0-9]*[a-z])[a-z0-9]{1,5}$/i.test(baseName(path)) ? "file" : "folder";
+}
+
 export function isRiskyFile(path: string): boolean {
   // Windows ignores trailing dots and spaces: "setup.exe. " runs as setup.exe.
   const name = baseName(path).replace(/[. ]+$/, "");

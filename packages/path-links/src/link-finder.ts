@@ -1,6 +1,7 @@
 import { type App, setIcon, SuggestModal } from "obsidian";
 import type { Strings } from "./i18n.ts";
 import { findLinks, linkKey, linkTitle, matchSpans, type FoundLink, type LinkedNote } from "./note-links.ts";
+import { pathKind } from "./safety.ts";
 import { mostUsed, type LinkUses } from "./usage.ts";
 
 /**
@@ -8,7 +9,7 @@ import { mostUsed, type LinkUses } from "./usage.ts";
  * listed under its note. The first link of each note also carries the note's name above it, so
  * the arrow keys move only between links.
  */
-type Row = { recent: boolean; group?: LinkedNote } & FoundLink;
+type Row = { recent: boolean; firstRecent?: boolean; group?: LinkedNote } & FoundLink;
 
 export interface FinderActions {
   open(found: FoundLink): void;
@@ -22,6 +23,8 @@ export interface FinderActions {
 
 const RECENT_SHOWN = 5;
 
+const PATH_ICONS = { program: "app-window", file: "file", folder: "folder" } as const;
+
 /**
  * Like the quick switcher, but for the links in notes: typing a note's name lists the note with
  * its links under it. Enter opens a link without opening the note; Alt+Enter, or a click on the
@@ -34,7 +37,7 @@ export class LinkFinder extends SuggestModal<Row> {
 
   constructor(
     app: App,
-    s: Strings,
+    private s: Strings,
     private notes: LinkedNote[],
     private uses: LinkUses,
     private actions: FinderActions,
@@ -85,7 +88,7 @@ export class LinkFinder extends SuggestModal<Row> {
     // in its path is not lifted: typing "fol" means a link named folder, not one inside it.
     const byKey = new Map<string, FoundLink>();
     for (const f of found) if (!f.byPath && !byKey.has(linkKey(f.link))) byKey.set(linkKey(f.link), f);
-    for (const key of mostUsed([...byKey.keys()], this.uses, Date.now()).slice(0, RECENT_SHOWN)) rows.push({ recent: true, ...byKey.get(key)! });
+    for (const key of mostUsed([...byKey.keys()], this.uses, Date.now()).slice(0, RECENT_SHOWN)) rows.push({ recent: true, firstRecent: rows.length === 0, ...byKey.get(key)! });
     // Each note's name once, with its first link.
     let last: LinkedNote | null = null;
     for (const f of found) {
@@ -121,9 +124,9 @@ export class LinkFinder extends SuggestModal<Row> {
       const folder = row.group.path.includes("/") ? row.group.path.slice(0, row.group.path.lastIndexOf("/")) : "";
       if (folder) text.createDiv({ cls: "path-links-finder-sub", text: folder });
     }
-    if (!row.recent) el.addClass("path-links-finder-link");
+    el.addClass(row.recent ? "path-links-finder-recent" : "path-links-finder-link");
     const line = el.createDiv({ cls: "path-links-finder-line path-links-finder-body" });
-    setIcon(line.createSpan({ cls: "path-links-finder-icon" }), row.recent ? "history" : row.link.kind === "file" ? "folder-open" : "globe");
+    setIcon(line.createSpan({ cls: "path-links-finder-icon" }), row.link.kind === "web" ? "globe" : PATH_ICONS[pathKind(row.link.target)]);
     const text = line.createDiv({ cls: "path-links-finder-text" });
     const title = linkTitle(row.link);
     const head = text.createDiv({ cls: "path-links-finder-title" });
@@ -132,6 +135,8 @@ export class LinkFinder extends SuggestModal<Row> {
     if (row.link.heading && row.link.heading !== title) this.marked(head.createSpan({ cls: "path-links-finder-heading" }), `# ${row.link.heading}`);
     const sub = [...(row.recent ? [row.note.name] : []), ...(row.link.target !== title ? [row.link.target] : [])];
     if (sub.length > 0) this.marked(text.createDiv({ cls: "path-links-finder-sub" }), sub.join(" · "));
+    // Says why these come first, on the first of them only.
+    if (row.firstRecent) line.createSpan({ cls: "path-links-finder-often", text: this.s.finder.often });
   }
 
   /** Writes text into el, with the words typed marked as the quick switcher marks them. */
