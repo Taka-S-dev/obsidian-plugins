@@ -254,9 +254,12 @@ export default class PathLinksPlugin extends Plugin {
   private async openFinder(): Promise<void> {
     const searched = noteFilter(this.finderIgnore);
     const files = this.app.vault.getMarkdownFiles().filter((f) => searched(f.path)).sort((a, b) => b.stat.mtime - a.stat.mtime);
+    // Read together: one after another, the first search after a start took over a second with a few hundred notes.
+    // A note that cannot be read is left out rather than keeping the finder from opening.
+    const texts = await Promise.all(files.map((f) => this.app.vault.cachedRead(f).catch(() => "")));
     const notes: LinkedNote[] = [];
-    for (const file of files) {
-      const text = await this.app.vault.cachedRead(file);
+    for (const [i, file] of files.entries()) {
+      const text = texts[i];
       if (!/file:|https?:/i.test(text)) continue;
       const links = extractLinks(text);
       const aliases = parseFrontMatterAliases(this.app.metadataCache.getFileCache(file)?.frontmatter) ?? [];
